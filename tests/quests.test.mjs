@@ -24,7 +24,7 @@ test('old save (no quests field) loads, and lilies already collected count towar
 });
 test('old save with everything done reads as chapter clear; corrupt quests data is repaired, never thrown on', () => {
   const p = C.deserialize(JSON.stringify({ v: 1, p: { stats: { str: 5, def: 4, vit: 5, enr: 5 }, orbs: ['orb1', 'orb2', 'orb3', 'orb4', 'orb5'], flags: { metElder: true, cateDown: true, pondRestored: true } } }));
-  Q.sync(p); assert.ok(Q.mainComplete(p)); assert.strictEqual(Q.mainObjective(p), null); assert.match(Q.logLines(p)[0], /CLEAR/);
+  Q.sync(p); assert.ok(Q.mainComplete(p)); assert.strictEqual(Q.mainObjective(p).id, 'gate'); /* Chapter 2 opens */ assert.match(Q.logLines(p)[0], /CLEAR/);
   for (const bad of [null, 5, 'x', [], { main: 3, side: 'no' }, { main: { done: 7 } }]) { const q = C.normQuests(bad); assert.ok(q.main.done && q.side && q.v === 1); }
   const p2 = C.deserialize(JSON.stringify({ v: 1, p: { stats: { str: 5, def: 4, vit: 5, enr: 5 }, quests: { side: 'broken' } } })); assert.deepStrictEqual(p2.quests.side, {});
 });
@@ -36,7 +36,7 @@ test('main quest steps: lilies, Cate fight, Dusk Lily drop, then restore the pon
   p.flags.cateDown = true; const o = Q.mainObjective(p); assert.strictEqual(o.id, 'cate'); assert.match(o.label, /Dusk Lily/, 'after Cate falls the step is to take her Dusk Lily');
   C.addOrb(p, 'orb5'); Q.sync(p); assert.strictEqual(Q.mainObjective(p).id, 'pond');
   assert.ok(C.restorePond(p)); Q.sync(p); assert.ok(Q.mainComplete(p));
-  assert.match(Q.trackerLines(p)[0], /Chapter 1 clear/);
+  assert.match(Q.trackerLines(p)[0], /Reedwater Marsh/); // Chapter 2 is next
 });
 test('quest coordinates match the real world (NPCs, lily pickups, walkable item spots, exits)', () => {
   const W = buildWorld(); const solid = new Set(JSON.parse(readFileSync(new URL('../src/art.js', import.meta.url), 'utf8').match(/SOLID = new Set\((\[[^\]]*\])\)/)[1].replace(/'/g, '"')));

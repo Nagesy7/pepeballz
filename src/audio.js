@@ -17,6 +17,10 @@ const TRACKS = {
     bass: S('D2 D3 D2 D3 D2 D3 D2 D3 A#1 A#2 A#1 A#2 C2 C3 C2 C3 D2 D3 D2 D3 F2 F3 F2 F3 A#1 A#2 A#1 A#2 A1 A2 A1 A2') },
   boss: { bpm: 150, d: 'kshskshskshskssk', lead: S('E5 E5 - D#5 E5 - B4 - C5 - B4 A4 B4 - - - E5 E5 - D#5 E5 - G5 - F#5 - E5 D#5 E5 - - - A5 - G5 - F#5 - E5 - D#5 - B4 - C5 D#5 E5 - G5 - F#5 - E5 - D#5 - B4 - E5 - - - E4 - - -'),
     bass: S('E2 E2 E3 E2 E2 E3 E2 E3 C2 C2 C3 C2 B1 B1 B2 B1 E2 E2 E3 E2 E2 E3 E2 E3 C2 C2 C3 C2 B1 B1 B2 B1 A1 A1 A2 A1 A1 A2 A1 A2 C2 C2 C3 C2 C2 C3 C2 C3 B1 B1 B2 B1 B1 B2 B1 B2 E2 E2 E3 E2 E2 E3 E2 E3') },
+  marsh: { bpm: 88, d: 'k..h..s.k.h..s.h', lead: S('D5 - F5 - A5 - G5 F5 E5 - C5 - D5 - - - A4 - D5 E5 F5 - E5 D5 C5 - - - - - - - D5 - F5 - A5 - C6 A5 G5 - F5 E5 F5 - D5 - E5 - C5 - A4 - C5 E5 D5 - - - - - - -'),
+    bass: S('D2 - A2 - D2 - A2 - C2 - G2 - C2 - G2 - A#1 - F2 - A#1 - F2 - A1 - E2 - A1 - C#2 - D2 - A2 - D2 - A2 - G2 - D2 - G2 - D2 - A1 - E2 - A1 - E2 - D2 - A2 - D2 - - -') },
+  grotto: { bpm: 76, d: 'k.......h...s...', lead: S('E4 - - G4 - - B4 - A4 - - - G4 - - - E4 - - G4 - - C5 - B4 - - - - - - - E4 - - G4 - - B4 - D5 - C5 - B4 - A4 - G4 - - - F#4 - - - E4 - - - - - - -'),
+    bass: S('E2 - - - E2 - - - C2 - - - C2 - - - A1 - - - A1 - - - B1 - - - B1 - - -') },
   wish: { bpm: 80, d: '................', lead: S('C5 E5 G5 C6 B5 G5 E5 G5 A5 - F5 - C5 - - - D5 F5 A5 D6 C6 A5 F5 A5 G5 - E5 - G5 - - -'),
     bass: S('C3 - - - G2 - - - F2 - - - C3 - - - D3 - - - A2 - - - G2 - - - C3 - - -') },
 };
@@ -46,6 +50,8 @@ const AMB = { // wind filter + level per area; ev = sparse one-shot critter soun
   village:  { f: 520, q: 0.5, g: 0.04, ev: ['chirp', 'chirp', 'plink', 'chirp2'], gap: [1.6, 4.5] },
   forest:   { f: 900, q: 0.9, g: 0.05, ev: ['chirp', 'chirp2', 'chirp2', 'cricket'], gap: [1.2, 3.5] },
   mountain: { f: 380, q: 1.6, g: 0.065, ev: ['hawk', 'gust'], gap: [4, 9] },
+  marsh:    { f: 640, q: 0.7, g: 0.045, ev: ['plink', 'chirp2', 'plink', 'cricket'], gap: [1.4, 4] },
+  grotto:   { f: 260, q: 1.4, g: 0.03, ev: ['plink'], gap: [2, 5] },
   boss:     { f: 300, q: 1.2, g: 0.03, ev: [], gap: [9, 9] }, wish: { f: 600, q: 0.5, g: 0.03, ev: ['plink', 'plink'], gap: [0.8, 2] },
 };
 function ambSfx(kind, t) { if (!amb) return; const r = Math.random;

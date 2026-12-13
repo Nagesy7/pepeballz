@@ -2,9 +2,14 @@
 // Story mode only: the game never calls any of this in Hunt, Boss Rush or Tourney. Rewards are in-game only (Bones, or a free earned title);
 // nothing here costs or pays $KIBBLE, nothing is random, and nothing touches prize boards or the economy beyond small one-time Bones.
 import { LILIES, LILY_COUNT, normQuests } from './core.js';
+import { ch2Open, allCopy as ch2Copy } from './chapter2.js';
 
-export const AREA_NAMES = { village: 'Pawpaw Village', forest: 'Whisker Woods', mountain: 'Fang Peak' };
+export const AREA_NAMES = { village: 'Pawpaw Village', forest: 'Whisker Woods', mountain: 'Fang Peak', marsh: 'Reedwater Marsh', grotto: 'Lilyroot Grotto' };
 export const AREA_ORDER = ['village', 'forest', 'mountain'];
+// World map pages: Chapter 1 areas, then (once the reed gate opens) the Chapter 2 areas
+export const MAP_PAGES = [{ title: 'Chapter 1', ids: ['village', 'forest', 'mountain'] }, { title: 'Chapter 2', ids: ['marsh', 'grotto'] }];
+export const mapPages = (p) => (ch2Open(p) ? MAP_PAGES : MAP_PAGES.slice(0, 1));
+export const pageOf = (area) => Math.max(0, MAP_PAGES.findIndex((g) => g.ids.includes(area)));
 export const ensure = (p) => (p.quests = normQuests(p.quests)); // old saves have no p.quests: this adds the empty quest state without touching anything else
 
 const hasLily = (id) => (p) => !!p.orbs?.includes(id);
@@ -20,6 +25,18 @@ export const MAIN = [
     dyn: (p) => (p.flags?.cateDown && !hasLily('orb5')(p) ? { short: 'Take the Dusk Lily', label: 'Take the Dusk Lily Cate dropped' } : null) },
   { id: 'pond', short: 'Restore the pond', label: 'Restore the pond at the basin', area: 'village', x: 20, y: 6.2, done: (p) => !!p.flags?.pondRestored },
 ];
+// Chapter 2 "Reedwater Marsh": only shown / tracked once Chapter 1 is finished (Cate beaten + pond restored)
+const fl = (k) => (p) => !!p.flags?.[k];
+export const MAIN2 = [
+  { id: 'gate', short: 'Go west to Reedwater Marsh', label: 'Go through the reed gate west of the village', area: 'village', x: 1.5, y: 14.5, done: fl('ch2Visited') },
+  { id: 'juni', short: 'Talk to Reed Warden Juni', label: 'Talk to Reed Warden Juni in the marsh', area: 'marsh', x: 24, y: 17.5, done: fl('metJuni') },
+  { id: 'grotto', short: 'Find Lilyroot Grotto', label: 'Find Lilyroot Grotto up the north boardwalk', area: 'marsh', x: 21, y: 3, done: fl('grottoFound') },
+  { id: 'hook', short: 'Find the Cattail Hook', label: 'Find the Cattail Hook in the first chamber', area: 'grotto', x: 14, y: 33, done: fl('hook') },
+  { id: 'snap', short: 'Calm Grumblesnap', label: 'Calm Grumblesnap past the deep pools', area: 'grotto', x: 18, y: 7, done: fl('snapDown') },
+  { id: 'report', short: 'Tell Juni the grotto is calm', label: 'Tell Reed Warden Juni the grotto is calm', area: 'marsh', x: 24, y: 17.5, done: fl('ch2Clear') },
+];
+export function mainSteps2(p) { const q = ensure(p); return MAIN2.map((s) => ({ id: s.id, short: s.short, label: s.label, area: s.area, x: s.x, y: s.y, done: !!q.main.done['c2_' + s.id] || !!s.done(p) })); }
+export const ch2Complete = (p) => ch2Open(p) && mainSteps2(p).every((s) => s.done);
 export const lilyCount = (p) => (p.orbs || []).filter((id) => LILIES.some((l) => l.id === id)).length;
 const stepText = (s, p) => ({ short: s.short, label: s.label, ...(s.dyn?.(p) || {}) });
 export function mainSteps(p) {
@@ -30,10 +47,13 @@ export function mainSteps(p) {
 export function sync(p) {
   const q = ensure(p), out = [];
   for (const s of MAIN) if (!q.main.done[s.id] && s.done(p)) { q.main.done[s.id] = true; out.push(s.id); }
+  if (ch2Open(p)) for (const s of MAIN2) if (!q.main.done['c2_' + s.id] && s.done(p)) { q.main.done['c2_' + s.id] = true; out.push('c2_' + s.id); }
   return out;
 }
-export const mainObjective = (p) => mainSteps(p).find((s) => !s.done) || null;
-export const mainComplete = (p) => !mainObjective(p);
+const ch1Objective = (p) => mainSteps(p).find((s) => !s.done) || null;
+// Current goal: the next Chapter 1 step, then (once the gate is open) the next Chapter 2 step. null = everything done.
+export const mainObjective = (p) => ch1Objective(p) || (ch2Open(p) ? mainSteps2(p).find((s) => !s.done) || null : null);
+export const mainComplete = (p) => !ch1Objective(p); // Chapter 1 finished
 
 // Side quests from villagers already in the game. Rewards: small one-time Bones (and one free earned title). No random rewards.
 export const SIDE = [
@@ -103,14 +123,15 @@ export function sideRow(p, id) {
 // ---- text for the quest log, the HUD tracker and the map ----
 export function logLines(p) {
   const n = lilyCount(p), steps = mainSteps(p), cur = steps.find((s) => !s.done), out = [(mainComplete(p) ? 'Chapter 1 CLEAR! Restore the Pond' : 'Chapter 1: Restore the Pond') + '   Lilies ' + n + '/' + LILY_COUNT];
-  for (const s of steps) out.push((s.done ? '[x] ' : s === cur ? '[>] ' : '[ ] ') + s.label);
+  if (ch2Open(p)) { const s2 = mainSteps2(p), c2 = s2.find((s) => !s.done); out.push(c2 ? 'Chapter 2: Reedwater Marsh' : 'Chapter 2 CLEAR! Reedwater Marsh'); for (const s of s2) out.push((s.done ? '[x] ' : s === c2 ? '[>] ' : '[ ] ') + s.label); }
+  else for (const s of steps) out.push((s.done ? '[x] ' : s === cur ? '[>] ' : '[ ] ') + s.label);
   out.push('Side quests from the village folk:');
   return out;
 }
 export function infoColor(line) { return line.startsWith('[x]') ? '#9effa0' : line.startsWith('[>]') ? '#ffe066' : line.startsWith('Chapter') ? '#f6e7c8' : line.startsWith('Side') ? '#8ad8ff' : null; }
 export function trackerLines(p) {
   const out = [], o = mainObjective(p);
-  out.push(o ? 'Quest: ' + o.short + ' (' + lilyCount(p) + '/' + LILY_COUNT + ')' : 'Chapter 1 clear! Side quests are in the Quest Log');
+  out.push(o ? 'Quest: ' + o.short + (mainComplete(p) ? ' (Ch 2)' : ' (' + lilyCount(p) + '/' + LILY_COUNT + ')') : ch2Open(p) ? 'Chapter 2 clear! More of the trail soon' : 'Chapter 1 clear! Side quests are in the Quest Log');
   const s = SIDE.find((d) => ['ready', 'active'].includes(sideStatus(p, d.id)));
   if (s) { const st = sideStatus(p, s.id); out.push('Side: ' + s.name + (st === 'ready' ? ': turn in' : s.goal > 1 ? ' ' + sideProgress(p, s.id) + '/' + s.goal : '')); }
   return out;
@@ -138,4 +159,4 @@ export function mapMarkers(p) {
 }
 // Soft ban list for quest copy (urgency / gambling / prize / money / Dragon Ball terms); asserted in tests.
 export const BANNED = /hurry|limited|last chance|don't miss|guarantee|profit|prize|lucky|spin to|gacha|loot ?box|random|odds|wager|bet |jackpot|\$kibble|saiyan|super saiyan|kamehameha|scouter|ki blast|power level|dragon ?ball|senzu|capsule corp/i;
-export const allCopy = () => [...SIDE.flatMap((d) => [d.name, ...Object.values(d.hint), ...Object.values(d.talk).flat().map((l) => l[1])]), ...MAIN.flatMap((s) => [s.short, s.label, s.dyn?.({ flags: { cateDown: true }, orbs: [] })?.label || s.label])];
+export const allCopy = () => [...ch2Copy(), ...MAIN2.flatMap((s) => [s.short, s.label]), ...SIDE.flatMap((d) => [d.name, ...Object.values(d.hint), ...Object.values(d.talk).flat().map((l) => l[1])]), ...MAIN.flatMap((s) => [s.short, s.label, s.dyn?.({ flags: { cateDown: true }, orbs: [] })?.label || s.label])];

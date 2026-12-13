@@ -16,7 +16,7 @@ import * as SH from './shop.js';
 import * as GD from './guide.js';
 import * as TU from './tutorial.js';
 import * as TC from './touch.js';
-import * as Q from './quests.js';
+import * as Q from './quests.js'; import * as CH2 from './chapter2.js';
 import { createAmbient, createPerf, nightFactor } from './ambient.js';
 document.title = GAME_FULL_TITLE;
 { const a = document.getElementById('vaultLink'); if (a) { a.href = K.VAULT_URL; a.innerHTML = `<b>${K.VAULT_NAME}</b> ${K.VAULT_SHORT} <u>View on Solscan ↗</u>`; a.title = K.OWNER_WALLET; } }
@@ -269,7 +269,9 @@ function saveGame(quiet) { if (G.mode !== 'story') return; G.p.area = G.area.id;
 const toast = (msg, t = 2) => { G.toast = { msg, t }; };
 G.toast_ = toast;
 const P = () => G.p, D = () => C.derived(G.p);
-const solidAt = (x, y) => A.SOLID.has(G.area.get(Math.floor(x / TILE), Math.floor(y / TILE)));
+const gateOpen = () => G.mode === 'story' && !!G.p && CH2.ch2Open(G.p); // Chapter 2 reed gate: story mode + Chapter 1 finished
+const tileSolid = (ch) => (ch === 'G' ? !gateOpen() : A.SOLID.has(ch));
+const solidAt = (x, y) => tileSolid(G.area.get(Math.floor(x / TILE), Math.floor(y / TILE)));
 function collide(x, y, hw = 5, hh = 3) { return solidAt(x - hw, y - hh) || solidAt(x + hw, y - hh) || solidAt(x - hw, y + hh) || solidAt(x + hw, y + hh) || npcBlock(x, y); }
 function npcBlock(x, y) { for (const n of G.area.npcs) if (Math.abs(n.x * TILE - x) < 9 && Math.abs(n.y * TILE - y) < 6) return true; return false; }
 function moveBody(o, dx, dy, hw, hh) { if (!collide(o.x + dx, o.y, hw, hh)) o.x += dx; if (!collide(o.x, o.y + dy, hw, hh)) o.y += dy; }
@@ -279,20 +281,25 @@ const ETYPES = {
   kitten: { hp: 22, dmg: 8, xp: 7, bones: 3, speed: 42, r: 7, art: 'kitten' },
   boar: { hp: 44, dmg: 13, xp: 13, bones: 6, speed: 30, r: 9, art: 'boar' },
   golem: { hp: 70, dmg: 15, xp: 22, bones: 9, speed: 22, r: 9, art: 'golem' },
+  crab: { hp: 34, dmg: 10, xp: 14, bones: 6, speed: 34, r: 8, art: 'crab' }, // Reedclaw Scuttler (Chapter 2)
+  bubbler: { hp: 30, dmg: 8, xp: 15, bones: 6, speed: 24, r: 8, art: 'bubbler' }, // Bubbleclaw (Chapter 2)
 };
 function spawnEnemy(type, x, y) { const T = ETYPES[type]; const lvl = G.mode === 'story' ? 1 + Math.floor((P().level - 1) / 3) * 0.25 : 1;
   const e = { type, x, y, hp: Math.round(T.hp * lvl), max: Math.round(T.hp * lvl), T, vx: 0, vy: 0, kb: 0, flash: 0, cd: 1 + Math.random(), st: 'wander', t: 0, wx: 0, wy: 0, home: [x, y] };
   G.enemies.push(e); return e; }
 function enterArea(id, tx, ty) {
+  if (CH2.CH2_AREAS.includes(id) && !gateOpen()) { id = 'village'; tx = 20.5; ty = 18; } // Chapter 2 needs a story save that finished Chapter 1
   G.area = W[id]; pl.x = tx * TILE; pl.y = ty * TILE; G.enemies = []; G.shots = []; G.parts = []; G.boss = null;
   if (G.mode === 'story') for (const [t, x, y] of G.area.spawns) spawnEnemy(t, x * TILE, y * TILE);
   Audio8.music(G.area.music); Audio8.ambient(id, night() > 0.5); G.amb.reset(G.area); G.banner = { text: G.area.name, t: 2.2 };
   G.puDrops = []; G.sparks = []; G.corpses = []; G.rings = []; G.trail = []; G.paws = []; pl.pounce = null; G.lastLand = null;
   if (G.mode === 'story') { P().area = id; PW.ensure(P()); ensureDuskLily(); for (const [x, y] of PU_SPOTS[id] || []) if (Math.random() < 0.55) G.puDrops.push({ id: PW.pickPowerup(), x: x * TILE, y: y * TILE, t: 1e9 }); saveGame(true); }
   else G.pu = {};
-  dailyEv('visit', 1, id); syncPowerBtn();
+  if (!CH2.CH2_AREAS.includes(id)) dailyEv('visit', 1, id); // daily challenges stay Chapter 1 only
+  if (G.mode === 'story') ch2Enter(id);
+  syncPowerBtn();
 }
-const PU_SPOTS = { village: [[8, 17], [33, 11]], forest: [[16, 14], [40, 12], [30, 26]], mountain: [[14, 30], [27, 24]] };
+const PU_SPOTS = { village: [[8, 17], [33, 11]], forest: [[16, 14], [40, 12], [30, 26]], mountain: [[14, 30], [27, 24]], marsh: [[30, 16], [12, 21]], grotto: [[20, 23]] };
 function spawnPowerup(id, x, y, t = 15) { const d = { id: id || PW.pickPowerup(), x, y, t }; G.puDrops.push(d); return d; }
 G.spawnPowerup = spawnPowerup;
 function newGame() { G.mode = 'story'; G.p = C.init(C.newPlayer()); PW.ensure(G.p); G.pu = {}; G.cds = {}; pl.stage = 0; Object.assign(pl, { inv: 0, dir: 0 }); enterArea('village', 20.5, 18); G.state = 'play';
@@ -379,7 +386,7 @@ function collarCheck(fx = true) { const p = P(); if (!p || G.mode !== 'story') r
   if (pw.look == null || !fx) { pw.look = t; return; } if (t > pw.look) { const from = pw.look; pw.look = t; const c = PW.COLLARS[t]; G.tierFx = { t: 0, tier: t }; G.banner = { text: `${c.name}!`, t: 2.4 }; Audio8.sfx('level'); maybeGuideCollar(from, t); } else pw.look = t; }
 G.lookTier = lookTier; G.collarCheck = collarCheck;
 function itemsMenu() {
-  openMenu({ title: 'Items', info: () => [`HP ${Math.ceil(P().hp)}/${D().maxHp}   Energy ${Math.floor(P().energy)}/${D().maxEnergy}`, `Bones ${P().bones}   Pond Lilies ${P().orbs.length}/${C.LILY_COUNT}`, ...C.LILIES.filter((l) => P().orbs.includes(l.id)).map((l) => `${l.name}: ${l.buff}`)],
+  openMenu({ title: 'Items', info: () => [`HP ${Math.ceil(P().hp)}/${D().maxHp}   Energy ${Math.floor(P().energy)}/${D().maxEnergy}`, `Bones ${P().bones}   Pond Lilies ${P().orbs.length}/${C.LILY_COUNT}`, ...(P().flags.hook ? ['Key item: ' + CH2.NAMES.item + ' (face a reed post across water, attack)'] : []), ...C.LILIES.filter((l) => P().orbs.includes(l.id)).map((l) => `${l.name}: ${l.buff}`)],
     items: () => { const ks = Object.keys(P().inventory); return ks.length ? ks.map((k) => ({ label: `${C.ITEMS[k].name} x${P().inventory[k]}`, sub: C.ITEMS[k].desc,
       act: () => { if (C.useItem(P(), k)) { Audio8.sfx('pickup'); burst(pl.x, pl.y - 12, '#7dff8a', 12); toast(`Used ${C.ITEMS[k].name}`); } else toast(C.ITEMS[k].passive ? 'Always active' : 'Already full'); } })) : [{ label: '(empty)' }]; } });
 }
@@ -411,6 +418,7 @@ function updateNPCs(dt) {
 // ---------------- NPC talk ----------------
 const TALK = {
   elder: () => { const f = P().flags;
+    if (CH2.ch2Open(P())) return say(CH2.TALK.elderOpen);
     if (!f.metElder) return say([['Elder Hachi', 'Woof. Our village pond has run dry since Cate came down from Fang Peak. Its five Pond Lilies blew away across the land.'], ['Elder Hachi', 'Each lily is a different colour, and each one makes whoever carries it a little stronger.'], ['Elder Hachi', 'Take this Rose Lily. Find the other four in the village, Whisker Woods and on Fang Peak, then bring them to the basin to restore the pond.']], () => { f.metElder = true; giveOrb(1); });
     if (P().orbs.length >= C.LILY_COUNT) return say([['Elder Hachi', 'All five lilies! Set them in the basin and the pond will fill again.']]);
     say([['Elder Hachi', `You carry ${P().orbs.length} of ${C.LILY_COUNT} Pond Lilies. East to the woods, north to the peak.`]]); },
@@ -423,11 +431,16 @@ const TALK = {
     say(lines, networkMenu); },
   tomo: () => say([['Old Tomo', 'When the pond was full, an old toad called Pondo kept it clean. Grumpy, warty, kind.'], ['Old Tomo', 'Fill it again and maybe he will come home.']]),
   shiro: () => say([['Scout Shiro', 'Careful. Those tabby kits wander back to Cate, and a good cuddle heals her right up.'], ['Scout Shiro', 'Thin them out before you face her. The peak is north.']]),
+  juni: () => { const f = P().flags;
+    if (!f.metJuni) return say(CH2.TALK.juniMeet, () => { f.metJuni = true; saveGame(true); });
+    if (f.snapDown && !f.ch2Clear) return say(CH2.TALK.juniReport, () => { f.ch2Clear = true; P().bones += CH2.REWARDS.report.bones; Audio8.sfx('level'); G.banner = { text: 'CHAPTER 2 CLEAR!', t: 3.2 }; toast('+' + CH2.REWARDS.report.bones + ' bones', 2.5); saveGame(true); });
+    if (f.ch2Clear) return say(CH2.TALK.juniDone);
+    say(f.hook ? CH2.TALK.juniHook : CH2.TALK.juniWait); },
   aki: () => say([['Ranger Aki', P().flags.cateDown ? 'You beat her! Though... those royal pawprints head somewhere bigger.' : 'Cate is up at the summit. Watch for her pounce: she crouches first. Dash through it!']]),
 };
 function tryInteract() {
   const [fx, fy] = DV[pl.dir], tx = pl.x + fx * 12, ty = pl.y - 4 + fy * 12;
-  for (const n of G.area.npcs) if (Math.hypot(n.x * TILE - tx, n.y * TILE - ty) < 16) { n.face = DIRS[pl.dir ^ (pl.dir < 2 ? 1 : 1)]; n.face = ['up', 'down', 'right', 'left'][pl.dir]; n.emo = null; dailyEv('talk', 1, n.id); TALK[n.id]?.(); return true; }
+  for (const n of G.area.npcs) if (Math.hypot(n.x * TILE - tx, n.y * TILE - ty) < 16) { n.face = DIRS[pl.dir ^ (pl.dir < 2 ? 1 : 1)]; n.face = ['up', 'down', 'right', 'left'][pl.dir]; n.emo = null; if (!CH2.CH2_NPCS.includes(n.id)) dailyEv('talk', 1, n.id); TALK[n.id]?.(); return true; }
   if (G.area.id === 'village' && Math.abs(pl.x - 20 * TILE) < 26 && pl.y < 7.5 * TILE) { altar(); return true; }
   return false;
 }
@@ -467,7 +480,7 @@ function questLog() {
     items: () => [...Q.SIDE.map((d) => ({ label: Q.sideRow(P(), d.id), sub: Q.sideHint(P(), d.id), act: () => {} })),
       { label: 'World map', sub: 'The three areas, you, your goal and quest markers', act: questMap }, { label: 'Back', act: closeMenu }] });
 }
-function questMap() { if (!questOn()) return; Q.sync(P()); openMenu({ title: 'World Map', map: true, hideHud: true, questScreen: true, items: [{ label: 'Back', act: closeMenu }] }); }
+function questMap() { if (!questOn()) return; Q.sync(P()); G.mapPage = null; openMenu({ title: 'World Map', map: true, hideHud: true, questScreen: true, items: [{ label: 'Back', act: closeMenu, lr: (d) => { const n = Q.mapPages(P()).length; if (n > 1) G.mapPage = ((G.mapPage ?? Q.pageOf(G.area.id)) + d + n) % n; } }] }); }
 // bottom of the shared kibble-pay wallet / home widgets (game px), so tall quest screens start below them
 function widgetBand() { const c = cv.getBoundingClientRect(); let b = 0; for (const id of ['inu-wallet', 'inu-home', ...(document.body.classList.contains('touch') ? [] : ['muteBtn'])]) { const el = $id(id); if (!el) continue; const r = el.getBoundingClientRect();
   if (r.width && r.bottom > c.top && r.left > c.left + c.width / 2) b = Math.max(b, Math.ceil((r.bottom - c.top) * DPR / SCALE) + 2); } return b; }
@@ -488,18 +501,18 @@ function drawQuestMark(x, y, kind, small = true) { if (!kind) return; const col 
   else { const ch = kind === 'new' ? '?' : '!', g = GLYPH3[ch];
     if (small) { R(x - 4, y - 11, 9, 11, '#1a1420'); R(x - 3, y - 10, 7, 9, col); g.forEach((row, j) => { for (let i = 0; i < 3; i++) if (row[i] === '1') R(x - 1 + i, y - 8 + j, 1, 1, '#1a1420'); }); R(x, y - 1, 1, 1, '#1a1420'); }
     else { const yy = y - bob; R(x - 6, yy - 13, 13, 13, '#1a1420'); R(x - 5, yy - 12, 11, 11, col); text(ch, x, yy - 10, '#1a1420', 7, 'center', null); R(x - 1, yy, 3, 1, '#1a1420'); } } }
-const MAPCOL = { '.': '#4f8f3c', ',': '#47833a', f: '#6aa04c', T: '#27582b', '=': '#c9a96a', '~': '#3b8bd4', S: '#8a7a68', '^': '#a0443a', H: '#d2ae78', D: '#6a4a30', A: '#8a7a68', F: '#8a6a40', g: '#7d8a6a', '*': '#e6eef6', M: '#5a5560', r: '#8a8490', R: '#8a8490', P: '#2f6a3a', B: '#a07a40' };
+const MAPCOL = { m: '#6a5a30', Q: '#2d6a2a', G: '#b8a050', O: '#1a1420', o: '#5a6a6a', W: '#2a323c', w: '#1f5a8a', Y: '#c8c8d0', y: '#c8c8d0', '.': '#4f8f3c', ',': '#47833a', f: '#6aa04c', T: '#27582b', '=': '#c9a96a', '~': '#3b8bd4', S: '#8a7a68', '^': '#a0443a', H: '#d2ae78', D: '#6a4a30', A: '#8a7a68', F: '#8a6a40', g: '#7d8a6a', '*': '#e6eef6', M: '#5a5560', r: '#8a8490', R: '#8a8490', P: '#2f6a3a', B: '#a07a40' };
 const _mapImg = {};
 function mapImg(id, ts) { const k = id + '@' + ts; if (_mapImg[k]) return _mapImg[k]; const a = W[id], c = document.createElement('canvas'); c.width = a.w * ts; c.height = a.h * ts; const g = c.getContext('2d');
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) { g.fillStyle = MAPCOL[a.t[y][x]] || MAPCOL['.']; g.fillRect(x * ts, y * ts, ts, ts); } return (_mapImg[k] = c); }
 function drawQuestMap() {
-  const touch = document.body.classList.contains('touch'), gap = 6, pad = 8, ids = Q.AREA_ORDER, p = P(), topMin = Math.max(4, widgetBand());
+  const touch = document.body.classList.contains('touch'), gap = 6, pad = 8, p = P(), pages = Q.mapPages(p), pg = Math.min(pages.length - 1, G.mapPage ?? Q.pageOf(G.area.id)), ids = pages[pg].ids, topMin = Math.max(4, widgetBand());
   const lim = touchSafe(), maxW = lim ? lim.x1 - lim.x0 : touch ? 330 : VW - 4, availH = VH - 4 - topMin, sumW = ids.reduce((s, id) => s + W[id].w, 0), maxH = Math.max(...ids.map((id) => W[id].h));
   let ts = 1; for (const t of [3, 2]) if (sumW * t + gap * 2 + pad * 2 <= maxW && maxH * t + 72 <= availH) { ts = t; break; }
   const pw = sumW * ts + gap * 2 + pad * 2, ph = maxH * ts + 72, px = lim ? lim.x0 + Math.floor((lim.x1 - lim.x0 - pw) / 2) : Math.floor((VW - pw) / 2), py = Math.max(topMin, Math.floor((VH - ph) / 2)), my = py + 31;
   ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, VW, VH); panel(px, py, pw, ph);
-  text('World map', px + 10, py + 6, '#ffe066', 9); text('Lilies ' + Q.lilyCount(p) + '/' + C.LILY_COUNT, px + pw - 10, py + 6, '#9effa0', 7, 'right');
-  const o = Q.mainObjective(p); let goal = 'Goal: ' + (o ? o.short + (o.short.includes(Q.AREA_NAMES[o.area]) || o.short.includes('Fang Peak') ? '' : ' - ' + Q.AREA_NAMES[o.area]) : 'Chapter 1 clear!'); while (goal.length > 4 && measure(goal) > pw - 20) goal = goal.slice(0, -2) + '…'; text(goal, px + 10, py + 18, '#fff8e8', 7);
+  text(pages.length > 1 ? 'World map: ' + pages[pg].title : 'World map', px + 10, py + 6, '#ffe066', 9); text('Lilies ' + Q.lilyCount(p) + '/' + C.LILY_COUNT, px + pw - 10, py + 6, '#9effa0', 7, 'right');
+  const o = Q.mainObjective(p); let goal = 'Goal: ' + (o ? o.short + (o.short.includes(Q.AREA_NAMES[o.area]) || o.short.includes('Fang Peak') ? '' : ' - ' + Q.AREA_NAMES[o.area]) : CH2.ch2Open(p) ? 'Chapter 2 clear!' : 'Chapter 1 clear!'); while (goal.length > 4 && measure(goal) > pw - 20) goal = goal.slice(0, -2) + '…'; text(goal, px + 10, py + 18, '#fff8e8', 7);
   const view = { x: px, y: py, w: pw, h: ph, ts, areas: {}, markers: [], player: null }; let ax = px + pad;
   for (const id of ids) { const a = W[id], cur = G.area.id === id, ay = my + 9, aw = a.w * ts, ah = a.h * ts; view.areas[id] = { x: ax, y: ay, w: aw, h: ah };
     text(Q.AREA_NAMES[id], ax, my, cur ? '#ffe066' : '#cfc6e6', 7); R(ax - 1, ay - 1, aw + 2, ah + 2, cur ? '#ffe066' : '#1a1420'); ctx.drawImage(mapImg(id, ts), ax, ay);
@@ -508,14 +521,74 @@ function drawQuestMap() {
   const order = { task: 0, new: 1, turnin: 2, main: 3 };
   for (const mk of Q.mapMarkers(p).sort((u, v) => order[u.kind] - order[v.kind])) { const A0 = view.areas[mk.area]; if (!A0) continue; const npc = mk.npc && W[mk.area].npcs.find((n) => n.id === mk.npc);
     const sx = Math.round(A0.x + (npc ? npc.x : mk.x) * ts), sy = Math.round(A0.y + (npc ? npc.y : mk.y) * ts); drawQuestMark(sx, sy, mk.kind, true); view.markers.push({ kind: mk.kind, area: mk.area, sx, sy, label: mk.label, quest: mk.quest }); }
-  { const A0 = view.areas[G.area.id], sx = Math.round(A0.x + pl.x / TILE * ts), sy = Math.round(A0.y + pl.y / TILE * ts), blink = Math.floor(G.t * 3) % 2; view.player = { area: G.area.id, sx, sy };
+  if (view.areas[G.area.id]) { const A0 = view.areas[G.area.id], sx = Math.round(A0.x + pl.x / TILE * ts), sy = Math.round(A0.y + pl.y / TILE * ts), blink = Math.floor(G.t * 3) % 2; view.player = { area: G.area.id, sx, sy };
     R(sx - 3, sy - 3, 7, 7, '#1a1420'); R(sx - 2, sy - 2, 5, 5, blink ? '#ffffff' : '#ff9ad8'); R(sx - 1, sy - 1, 3, 3, '#e9b75c'); }
   let lx = px + pad, ly = my + 9 + maxH * ts + 5; // legend
   const leg = (kind, label) => { if (kind === 'you') { R(lx, ly, 7, 7, '#1a1420'); R(lx + 1, ly + 1, 5, 5, '#ffffff'); R(lx + 2, ly + 2, 3, 3, '#e9b75c'); lx += 11; } else { drawQuestMark(lx + 5, ly + (kind === 'new' || kind === 'turnin' ? 9 : 3), kind, true); lx += 13; } text(label, lx, ly, '#cfc6e6', 7); lx += measure(label) + 9; };
   leg('you', 'You'); leg('main', 'Goal'); leg('new', 'New'); leg('turnin', 'Turn in'); leg('task', 'Task');
-  const hint = padOn() ? '{b} close' : touch ? 'Press A or the menu button to close' : 'Esc or N to close'; if (padOn()) richText(hint, px + pw / 2, py + ph - 12, '#e8e0ff', 'center'); else text(hint, px + pw / 2, py + ph - 12, '#e8e0ff', 7, 'center');
-  G.mapView = view; G.menuBox = { x: px, y: py, w: pw, h: ph, scroll: 0, maxScroll: 0, title: 'World Map' }; G._dom = { rows: [], nudge: null };
+  const hint = pages.length > 1 ? (padOn() ? '<> page  {b} close' : touch ? 'Stick <> page   A: close' : '<> page   Esc or N: close') : padOn() ? '{b} close' : touch ? 'Press A or the menu button to close' : 'Esc or N to close'; if (padOn()) richText(hint, px + pw / 2, py + ph - 12, '#e8e0ff', 'center'); else text(hint, px + pw / 2, py + ph - 12, '#e8e0ff', 7, 'center');
+  view.page = pg; view.pages = pages.length; G.mapView = view; G.menuBox = { x: px, y: py, w: pw, h: ph, scroll: 0, maxScroll: 0, title: 'World Map' }; G._dom = { rows: [], nudge: null };
 }
+
+// ---------------- Chapter 2: Reedwater Marsh, Lilyroot Grotto, Reedclaws, Cattail Hook, Grumblesnap (story mode only) ----------------
+function ch2Enter(id) { const f = P().flags;
+  if (id === 'marsh' && !f.ch2Visited) { f.ch2Visited = true; toast(CH2.TALK.crabs, 4); saveGame(true); }
+  if (id === 'grotto' && !f.grottoFound) { f.grottoFound = true; saveGame(true); } }
+const hookFrom = () => [Math.floor(pl.x / TILE), Math.floor((pl.y - 2) / TILE)];
+function hookAim() { if (G.mode !== 'story' || !G.p || !P().flags.hook || G.boss) return null; const [dx, dy] = DV[pl.dir], [tx, ty] = hookFrom();
+  return CH2.hookTarget((x, y) => G.area.get(x, y), tileSolid, tx, ty, dx, dy); }
+function tryHook() { if (G.mode !== 'story' || !G.p) return false; const t = hookAim();
+  if (!t) { if (!P().flags.hook) { const [dx, dy] = DV[pl.dir], [tx, ty] = hookFrom(), raw = CH2.hookTarget((x, y) => G.area.get(x, y), tileSolid, tx, ty, dx, dy); if (raw && (G._noHookT || 0) < G.t) { G._noHookT = G.t + 2; toast(CH2.TALK.noHook, 2.4); } } return false; }
+  const x1 = t.land.x * TILE + 8, y1 = t.land.y * TILE + 10, d = Math.hypot(x1 - pl.x, y1 - pl.y);
+  pl.hook = { t: 0, cast: 0.14, dur: Math.max(0.15, d / 280), x0: pl.x, y0: pl.y, x1, y1, px: t.post.x * TILE + 8, py: t.post.y * TILE + 2 }; pl.inv = Math.max(pl.inv, 0.3 + d / 280); pl.atk = 0;
+  G.lastHook = { t: G.t, from: [pl.x, pl.y], to: [x1, y1] }; Audio8.sfx('swing'); return true; }
+function drawHookFx(ox, oy) {
+  const h = pl.hook; if (h) { const k = Math.min(1, h.t / h.cast), sx = pl.x, sy = pl.y - 12, ex = sx + (h.px - sx) * k, ey = sy + (h.py - sy) * k; line(Math.round(sx - ox), Math.round(sy - oy), Math.round(ex - ox), Math.round(ey - oy), '#d8b878'); R(ex - ox - 2, ey - oy - 2, 4, 4, '#1a1420'); R(ex - ox - 1, ey - oy - 1, 2, 2, '#e8e8f0'); }
+  else if (G.state === 'play' && !G.menu && !G.dialog) { const t = hookAim(); if (t) { const bob = Math.floor(G.t * 3) % 2, x = t.post.x * TILE + 8 - ox, y = t.post.y * TILE - 8 - oy - bob; R(x - 4, y - 5, 9, 9, '#1a1420'); R(x - 3, y - 4, 7, 7, '#ffe066'); R(x + 1, y - 3, 1, 4, '#1a1420'); R(x - 2, y, 3, 1, '#1a1420'); R(x - 2, y - 1, 1, 1, '#1a1420'); R(x, y - 3, 2, 1, '#1a1420'); } } }
+// Reedclaws: a Scuttler sidles in and lifts its claw (telegraph) before it snips; a Bubbleclaw keeps its distance and puffs up (telegraph) before it spits 3 bubbles.
+function updateReedclaw(e, dt, dx, dy, dist) { const T = e.T;
+  const contact = (m = 1) => { if (dist < T.r + 6 && Math.abs(dy) < 12) hurtPlayer(T.dmg * m, e.x, e.y); };
+  if (e.st === 'tele') { e.tt -= dt; if (e.tt <= 0) { const a = Math.atan2(dy, dx); if (e.type === 'crab') { e.st = 'snip'; e.tt = 0.18; e.vx = Math.cos(a) * 150; e.vy = Math.sin(a) * 150; }
+      else { e.st = 'chase'; e.cd = 2.4; for (const o of [-0.3, 0, 0.3]) G.shots.push({ x: e.x, y: e.y - 8, vx: Math.cos(a + o) * 90, vy: Math.sin(a + o) * 90, r: 4, dmg: 9, t: 2.6, col: '#8ad8ff', bubble: true }); } } return contact(); }
+  if (e.st === 'snip') { e.tt -= dt; moveBody(e, e.vx * dt, e.vy * dt, 5, 3); if (e.tt <= 0) { e.st = 'chase'; e.cd = 1.4; } return contact(1.3); }
+  if (dist < 140 || e.st === 'chase') { e.st = dist > 230 ? 'wander' : 'chase';
+    if (e.type === 'crab') { const side = Math.sin(e.t * 5) * 0.6; moveBody(e, (dx / dist - side * dy / dist) * T.speed * dt, (dy / dist * 0.7 + side * dx / dist) * T.speed * dt, 5, 3); if (dist < 30 && e.cd < 0) { e.st = 'tele'; e.tt = 0.45; } }
+    else { const want = dist < 70 ? -1 : dist > 100 ? 1 : 0; moveBody(e, dx / dist * T.speed * want * dt, dy / dist * T.speed * want * dt, 5, 3); if (dist < 160 && e.cd < 0) { e.st = 'tele'; e.tt = 0.55; } } }
+  else { if (e.cd < 0) { e.cd = 1.5 + Math.random() * 2; const a = Math.random() * 6.28; e.wx = Math.cos(a) * 16; e.wy = Math.sin(a) * 16; } moveBody(e, e.wx * dt, e.wy * dt, 5, 3); }
+  contact(); }
+// Grumblesnap, the grumpy grotto turtle (mid-boss). Pattern + timings in src/chapter2.js: every attack telegraphs first (tele), then acts, then recovers.
+function startSnap() { const a = W.grotto.boss; G.boss = { kind: 'snap', x: a.x * TILE, y: a.y * TILE, hp: CH2.SNAP_HP, max: CH2.SNAP_HP, st: 'intro', ph: 'tele', t: 0, seq: 0, flash: 0, vx: 0, vy: 0, lock: false, ang: 1.57 };
+  G.enemies.forEach((e) => (e.dead = true)); Audio8.music('boss'); Audio8.sfx('croak'); G.shake = 0.3;
+  say(CH2.TALK.snapIntro, () => { if (!G.boss) return; G.boss.st = 'walk'; G.boss.ph = 'act'; G.boss.t = 0; G.banner = { text: 'GRUMBLESNAP, THE GROTTO TURTLE', t: 2 }; }); }
+function updateSnap(dt) { const b = G.boss, M = CH2.SNAP_MOVES[b.st], dx = pl.x - b.x, dy = pl.y - b.y, dist = Math.hypot(dx, dy) || 1, rage = b.hp < b.max / 2;
+  const next = () => { const n = CH2.snapNext(b.seq, rage); b.seq = n.seq; b.st = n.st; b.t = 0; b.ph = n.st === 'walk' ? 'act' : 'tele'; if (b.ph === 'tele') { b.ang = Math.atan2(dy, dx); G.teleLog = [...(G.teleLog || []).slice(-20), { st: b.st, ph: 'tele', t: G.t }]; } };
+  const touch = (dmg) => { if (Math.hypot(dx, dy + 8) < 26) hurtPlayer(dmg, b.x, b.y); };
+  if (b.st === 'walk') { moveBody(b, dx / dist * M.speed * dt, dy / dist * M.speed * dt, 18, 6); touch(M.dmg); if (b.t > M.dur) next(); return; }
+  if (b.ph === 'tele') { if ((b.st === 'lunge' || b.st === 'bubbles') && b.t < M.tele * 0.6) b.ang = Math.atan2(dy, dx); if (b.st === 'spin') { b.vx = Math.cos(b.ang) * M.speed; b.vy = Math.sin(b.ang) * M.speed; }
+    if (b.t >= M.tele) { b.ph = 'act'; b.t = 0; G.teleLog = [...(G.teleLog || []).slice(-20), { st: b.st, ph: 'act', t: G.t }];
+      if (b.st === 'slam') { G.shake = 0.35; Audio8.sfx('hit3'); G.rings.push({ x: b.x, y: b.y, t: 0, r: M.radius, ground: true, tier: 1 }); dust(b.x, b.y, 12); if (Math.hypot(dx, dy) < M.radius + 4) hurtPlayer(M.dmg, b.x, b.y); }
+      if (b.st === 'bubbles') { for (let i = 0; i < M.n; i++) { const a = b.ang + (i - (M.n - 1) / 2) * (M.spread / 2); G.shots.push({ x: b.x, y: b.y - 14, vx: Math.cos(a) * M.speed, vy: Math.sin(a) * M.speed, r: 5, dmg: M.dmg, t: 3, col: '#8ad8ff', bubble: true }); } Audio8.sfx('blast'); }
+      if (b.st === 'lunge') { b.vx = Math.cos(b.ang) * M.speed; b.vy = Math.sin(b.ang) * M.speed; Audio8.sfx('croak'); } }
+    return; }
+  if (b.ph === 'act') { if (b.st === 'lunge') { moveBody(b, b.vx * dt, b.vy * dt, 18, 6); touch(M.dmg); }
+    if (b.st === 'spin') { const x0 = b.x, y0 = b.y; moveBody(b, b.vx * dt, 0, 18, 6); if (b.x === x0) b.vx *= -1; moveBody(b, 0, b.vy * dt, 18, 6); if (b.y === y0) b.vy *= -1; touch(M.dmg); if (Math.random() < 0.3) dust(b.x, b.y, 1); }
+    if (b.t >= M.act) { b.ph = 'rec'; b.t = 0; } return; }
+  if (b.ph === 'rec' && b.t >= M.rec) next(); }
+function drawSnapTele(ox, oy) { const b = G.boss, M = CH2.SNAP_MOVES[b.st]; if (!M || b.ph !== 'tele') return; const k = Math.min(1, b.t / M.tele), x = Math.round(b.x - ox), y = Math.round(b.y - oy);
+  if (b.st === 'lunge') { const L = M.speed * M.act, c = Math.cos(b.ang), s = Math.sin(b.ang); ctx.globalAlpha = 0.25 + 0.3 * k; for (let i = 0; i < L; i += 3) R(x + c * i - 3, y + s * i - 2, 7, 4, '#ff5f6d'); ctx.globalAlpha = 1; }
+  if (b.st === 'slam') { ctx.globalAlpha = 0.3 + 0.35 * Math.sin(G.t * 16) ** 2; ctx.fillStyle = '#ff5f6d'; ctx.beginPath(); ctx.ellipse(x, y, Math.max(1, M.radius * k), Math.max(1, M.radius * k * 0.4), 0, 0, 6.283); ctx.fill(); ctx.globalAlpha = 0.9; ctx.strokeStyle = '#ffd0d4'; ctx.beginPath(); ctx.ellipse(x, y, M.radius, M.radius * 0.4, 0, 0, 6.283); ctx.stroke(); ctx.globalAlpha = 1; }
+  if (b.st === 'bubbles') { for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + G.t * 3, r = 18 - k * 12; R(x + Math.cos(a) * r - 1, y - 16 + Math.sin(a) * r * 0.6 - 1, 3, 3, '#bfe8ff'); } ctx.globalAlpha = 0.5; for (let i = 10; i < 90; i += 8) R(x + Math.cos(b.ang) * i, y - 14 + Math.sin(b.ang) * i, 2, 2, '#8ad8ff'); ctx.globalAlpha = 1; }
+  if (b.st === 'spin') { for (let i = 0; i < 4; i++) R(x - 24 + Math.random() * 48, y - Math.random() * 6, 2, 2, '#c8b090'); }
+  text('!', x, y - 66, '#ff5f6d', 14, 'center'); }
+function drawSnap(b, ox, oy, shadow) { let pose = Math.floor(b.t * 3) % 2;
+  if (b.ph === 'tele' && b.st === 'lunge') pose = 2; else if (b.ph === 'tele' && b.st === 'slam') pose = 3; else if (b.st === 'spin' && b.ph !== 'rec') pose = 4; else if (b.st === 'spin' && b.ph === 'rec') pose = 5;
+  const fr = A.snap[pose], shake = b.ph === 'tele' && b.st !== 'intro' ? Math.round(Math.sin(G.t * 40)) : 0, x = Math.round(b.x - 36 - ox + shake), y = Math.round(b.y - 52 - oy); shadow(b.x, b.y, 26);
+  ctx.drawImage(fr, x, y); if (b.flash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; ctx.drawImage(fr, x, y); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+  if (pose === 5) for (let i = 0; i < 3; i++) { const a = G.t * 6 + i * 2.09; R(b.x - ox + Math.cos(a) * 12, y - 2 + Math.sin(a) * 3, 2, 2, '#ffe066'); } }
+function snapDown() { const b = G.boss; b.st = 'down'; G.enemies.forEach((e) => (e.dead = true)); G.shots = []; burst(b.x, b.y - 16, '#7fd46c', 60, 140); G.shake = 0.5; Audio8.sfx('croak');
+  const ups = C.gainXp(P(), CH2.REWARDS.snap.xp); P().bones += CH2.REWARDS.snap.bones; P().flags.snapDown = true;
+  say(CH2.TALK.snapDown, () => { G.boss = null; Audio8.music(G.area.music); G.banner = { text: ups ? 'Grumblesnap calmed!  Lv ' + P().level : 'Grumblesnap calmed!', t: 3 }; toast('+' + CH2.REWARDS.snap.bones + ' bones. Tell Juni in the marsh.', 3); saveGame(true); }); }
+G.CH2 = CH2; G.startSnap = startSnap; G.tryHook = tryHook; G.hookAim = hookAim; G.gateOpen = gateOpen; G.W = W; G.spawnEnemy = spawnEnemy;
 
 // ---------------- Unleash transformation cutscene ----------------
 G.craters = [];
@@ -552,7 +625,7 @@ function die() {
   P().deaths++; G.state = 'gameover';
   openMenu({ title: 'You fainted...', noBack: true, items: [{ label: 'Continue from last save', act: () => { G.menu = null; continueGame(); } }, { label: 'Title screen', act: () => { G.menu = null; toTitle(); } }] });
 }
-function hitEnemy(e, dmg, ang, kb, isBoss) { if (powersOn() && PW.has(G.pu, 'berry')) dmg = Math.max(1, Math.round(dmg * (G.pu.berry.dmgMult || 1)));
+function hitEnemy(e, dmg, ang, kb, isBoss) { if (isBoss && e.kind === 'snap') { if (e.st === 'spin' && e.ph === 'act') { dmg = Math.max(1, Math.round(dmg * 0.3)); float(e.x, e.y - 50, 'TINK', '#c8c8d0'); } else if (e.st === 'spin' && e.ph === 'rec') dmg = Math.round(dmg * 1.5); } if (powersOn() && PW.has(G.pu, 'berry')) dmg = Math.max(1, Math.round(dmg * (G.pu.berry.dmgMult || 1)));
   const big = kb > 150; e.hp = Math.max(0, e.hp - dmg); e.flash = 0.12; e.hurt = 0.16; float(e.x + (Math.random() - 0.5) * 6, e.y - (isBoss ? 40 : 20), dmg, big ? '#ffb13d' : pl.ascend ? '#ffe066' : '#fff', big); burst(e.x, e.y - 8, '#fff6c0', 5);
   spark(e.x + (Math.random() - 0.5) * 4, e.y - (isBoss ? 20 : 9), big); G.hitstop = Math.max(G.hitstop, big ? 0.07 : 0.035); G.lastHit = G.t;
   if (!isBoss) { e.vx = Math.cos(ang) * kb; e.vy = Math.sin(ang) * kb; e.kb = 0.18; e.st = 'chase'; }
@@ -561,7 +634,7 @@ function hitEnemy(e, dmg, ang, kb, isBoss) { if (powersOn() && PW.has(G.pu, 'ber
 }
 function killEnemy(e) {
   if (e.type === 'ghost') { e.dead = true; burst(e.x, e.y - 12, '#d0c0ff', 30, 100); return tourneyResult(true); }
-  burst(e.x, e.y - 6, e.type === 'kitten' ? '#e0a060' : e.type === 'boar' ? '#b07a52' : '#bdb8b0', 12); Audio8.sfx('hit3'); e.dead = true;
+  burst(e.x, e.y - 6, e.type === 'crab' ? '#7ad0c8' : e.type === 'bubbler' ? '#a89cf0' : e.type === 'kitten' ? '#e0a060' : e.type === 'boar' ? '#b07a52' : '#bdb8b0', 12); Audio8.sfx('hit3'); e.dead = true;
   G.corpses.push({ art: e.T.art, x: e.x, y: e.y, t: 0, dir: Math.sign(e.x - pl.x) || 1 }); G.hitstop = Math.max(G.hitstop, 0.06);
   if (e.type === 'kitten') dailyEv('kit'); else if (e.type === 'boar') dailyEv('boar');
   if (G.mode !== 'story') return;
@@ -615,6 +688,8 @@ function updatePlayer(dt) {
     if (pressed.swap) { const id = PW.cycle(p); if (id) { toast(`Power: ${PW.ABILITIES[id].name}`, 1.2); syncPowerBtn(); } else toast('No powers yet: Menu > Powers'); }
     if (pressed.power) usePower(); }
   else if (pressed.power) toast('Powers are off in prize runs: same build for everyone', 1.5);
+  if (pl.hook) { const h = pl.hook; h.t += dt; if (h.t > h.cast) { const k = Math.min(1, (h.t - h.cast) / h.dur); pl.x = h.x0 + (h.x1 - h.x0) * k; pl.y = h.y0 + (h.y1 - h.y0) * k; if (k >= 1) { pl.hook = null; dust(pl.x, pl.y, 6); Audio8.sfx('dash'); } } return; }
+  if (G.area.id === 'village' && G.mode === 'story' && !gateOpen() && pl.x < 2.7 * TILE && pl.y > 13.6 * TILE && pl.y < 16.4 * TILE && (G._gateT || 0) < G.t) { G._gateT = G.t + 3; toast(CH2.TALK.gateShut, 2.6); }
   if (pl.pounce) { const q = pl.pounce; q.t += dt; const k = Math.min(1, q.t / q.dur); moveBody(pl, q.x0 + (q.x1 - q.x0) * k - pl.x, q.y0 + (q.y1 - q.y0) * k - pl.y, 5, 3);
     if (k >= 1) { pl.pounce = null; dust(pl.x, pl.y, 10); const r = q.r || PW.ABILITIES.pounce.radius, tier = q.tier || 1; G.rings.push({ x: pl.x, y: pl.y, t: 0, r: 22 + (tier - 1) * 6, ground: true, tier }); G.shake = Math.max(G.shake, 0.08); Audio8.sfx('hit3');
       const dazed = G.enemies.some((e) => !e.dead && e.stun > 0 && Math.hypot(e.x - pl.x, e.y - 6 - pl.y + 4) < r + e.T.r); let dmg = q.dmg;
@@ -631,7 +706,7 @@ function updatePlayer(dt) {
   // dash
   if (pressed.dash && pl.dashCD <= 0 && !pl.charge) { pl.dash = 0.18; pl.dashCD = 0.45; Audio8.sfx('dash'); dust(pl.x, pl.y, 4); if (mx || my) pl.dir = Math.abs(mx) > Math.abs(my) ? (mx < 0 ? 2 : 3) : (my < 0 ? 1 : 0); }
   // attack / talk
-  if (pressed.atk && !pl.charge) { if (pl.atk <= 0 && !tryInteract()) { pl.combo = pl.comboT > 0 ? (pl.combo + 1) % 3 : 0; pl.atk = pl.combo === 2 ? 0.3 : 0.2; pl.hitDone = false; pl.comboT = pl.atk + 0.35; Audio8.sfx('swing'); tutNote('attack'); } }
+  if (pressed.atk && !pl.charge) { if (pl.atk <= 0 && !tryInteract() && !tryHook()) { pl.combo = pl.comboT > 0 ? (pl.combo + 1) % 3 : 0; pl.atk = pl.combo === 2 ? 0.3 : 0.2; pl.hitDone = false; pl.comboT = pl.atk + 0.35; Audio8.sfx('swing'); tutNote('attack'); } }
   if (pressed.blast && !pl.charge && pl.blastCD <= 0) { const cost = 14; if (p.energy >= cost) { p.energy -= cost; const charged = pl.chargeT > 0; pl.blastCD = 0.35; const [fx, fy] = DV[pl.dir];
       G.shots.push({ x: pl.x + fx * 10, y: pl.y - 12 + fy * 6, vx: fx * 240, vy: fy * 240, r: charged ? 7 : 4, dmg: C.attackDamage(p, 'blast', { charged, stage: pl.stage }), mine: true, t: 1.2, col: beamColor(), big: charged });
       Audio8.sfx('blast'); pl.chargeT = 0; pl.beamT = 0.28; tutNote('special'); } else toast('Not enough energy (hold C to rest)'); }
@@ -652,13 +727,14 @@ function updatePlayer(dt) {
       const b = G.boss; if (b && b.st !== 'intro' && b.hp > 0 && Math.hypot(b.x - hb.x, b.y - 14 - hb.y) < hb.r + 20) { hitEnemy(b, dmg, 0, kb, true); any = true; }
       if (any) Audio8.sfx(pl.combo === 2 ? 'hit3' : 'hit'); } }
   // exits
-  for (const ex of G.area.exits) { const tx = pl.x / TILE, ty = pl.y / TILE; if (tx >= ex.x && tx <= ex.x + ex.w && ty >= ex.y && ty <= ex.y + ex.h && !G.fadeTo) { if (G.mode === 'rush') continue; G.fadeTo = ex; } }
+  for (const ex of G.area.exits) { const tx = pl.x / TILE, ty = pl.y / TILE; if (tx >= ex.x && tx <= ex.x + ex.w && ty >= ex.y && ty <= ex.y + ex.h && !G.fadeTo) { if (G.mode === 'rush' || (ex.req === 'ch2' && !gateOpen())) continue; G.fadeTo = ex; } }
 }
 function updateEnemies(dt) {
   for (const e of G.enemies) { if (e.dead) continue; e.flash -= dt; e.t += dt; e.cd -= dt; if (e.type === 'ghost') { updateGhost(e, dt); continue; }
     const dx = pl.x - e.x, dy = pl.y - e.y, dist = Math.hypot(dx, dy), T = e.T;
     e.hurt = (e.hurt || 0) - dt; if (e.kb > 0) { e.kb -= dt; moveBody(e, e.vx * dt, e.vy * dt, 5, 3); continue; }
     if (e.stun > 0) { e.stun -= dt; continue; }
+    if (e.type === 'crab' || e.type === 'bubbler') { updateReedclaw(e, dt, dx, dy, dist); continue; }
     if (e.type === 'boar' && e.st === 'charge') { moveBody(e, e.vx * dt, e.vy * dt, 6, 3); if ((e.t -= 0) && e.cd < 0) { e.st = 'chase'; e.cd = 2; } }
     else if (e.type === 'boar' && e.st === 'wind') { if (e.cd < 0) { e.st = 'charge'; const a = Math.atan2(dy, dx); e.vx = Math.cos(a) * 175; e.vy = Math.sin(a) * 175; e.cd = 0.6; } }
     else if (dist < 130 || e.st === 'chase') { e.st = dist > 220 ? 'wander' : 'chase';
@@ -672,7 +748,7 @@ function updateEnemies(dt) {
 }
 function updateShots(dt) {
   for (const s of G.shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; if (s.mine && Math.random() < 0.15) G.parts.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0.18, col: s.col, s: s.big ? 3 : 2 });
-    if (solidAt(s.x, s.y + 8) && !G.area.get(Math.floor(s.x / TILE), Math.floor((s.y + 8) / TILE)).match(/[~]/)) s.t = 0;
+    if (solidAt(s.x, s.y + 8) && !G.area.get(Math.floor(s.x / TILE), Math.floor((s.y + 8) / TILE)).match(/[~w]/)) s.t = 0;
     if (s.mine) { for (const e of G.enemies) if (!e.dead && s.t > 0 && Math.hypot(e.x - s.x, e.y - 8 - s.y) < e.T.r + s.r) { hitEnemy(e, s.dmg, Math.atan2(s.vy, s.vx), 120); s.t = 0; Audio8.sfx('hit'); dailyEv('howl'); }
       const b = G.boss; if (b && b.hp > 0 && b.st !== 'intro' && s.t > 0 && Math.hypot(b.x - s.x, b.y - 16 - s.y) < 22 + s.r) { hitEnemy(b, s.dmg, 0, 0, true); s.t = 0; Audio8.sfx('hit'); dailyEv('howl'); } }
     else if (Math.hypot(pl.x - s.x, pl.y - 10 - s.y) < s.r + 7) { hurtPlayer(s.dmg, s.x, s.y); s.t = 0; }
@@ -691,6 +767,7 @@ function startBoss(intro = true) {
 function bossShootRing(n, sp) { const b = G.boss, off = Math.random(); for (let i = 0; i < n; i++) { const a = (i + off) / n * 6.283; G.shots.push({ x: b.x, y: b.y - 16, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 4, dmg: 12, t: 3, col: '#b8a0d8' }); } Audio8.sfx('blast'); }
 function updateBoss(dt) {
   const b = G.boss; if (!b || b.hp <= 0) return; b.t += dt; b.flash -= dt; if (b.st === 'intro') return;
+  if (b.kind === 'snap') return updateSnap(dt);
   const rage = b.hp < b.max / 2, dx = pl.x - b.x, dy = pl.y - b.y, dist = Math.hypot(dx, dy) || 1, k = rage ? 1.35 : 1;
   const next = () => { const order = ['hop', 'spit', 'pounce', 'hop', 'summon', 'pounce', 'spit']; b.seq = (b.seq + 1) % order.length; b.st = order[b.seq]; b.t = 0; };
   if (b.st === 'hop') { const sp = 38 * k * (Math.sin(b.t * 7) > 0 ? 1.6 : 0.3); moveBody(b, dx / dist * sp * dt, dy / dist * sp * dt, 14, 6); if (b.t > 2.2) next(); }
@@ -702,7 +779,7 @@ function updateBoss(dt) {
   if (Math.hypot(dx, dy + 8) < 24) hurtPlayer(b.st === 'pounce' ? 22 : 16, b.x, b.y);
 }
 function bossDown() {
-  const b = G.boss; b.st = 'down'; G.enemies.forEach((e) => (e.dead = true)); G.shots = []; burst(b.x, b.y - 16, '#e0a060', 60, 140); G.shake = 0.6; Audio8.sfx('die');
+  const b = G.boss; if (b.kind === 'snap') return snapDown(); b.st = 'down'; G.enemies.forEach((e) => (e.dead = true)); G.shots = []; burst(b.x, b.y - 16, '#e0a060', 60, 140); G.shake = 0.6; Audio8.sfx('die');
   if (G.mode === 'rush') { b.lock = false; K.contribute(G.root, 'cate_defeats', 'you'); return finishRun(); }
   const ups = C.gainXp(P(), 150); P().bones += 60; dailyEv('bones', 60); P().flags.cateDown = true; K.contribute(G.root, 'cate_defeats', 'you'); saveNet();
   say([['Cate', 'Mrrp?! You... ruffled my perfect fur!'], ['Cate', 'Fine! Keep your crunchy kibble. I\'ll find a comfier throne. This isn\'t over, doggy!'], ['Shiba', 'Woof! She dropped the pack\'s kibble... and something glowing.']],
@@ -717,7 +794,7 @@ function updatePickups(dt = 1 / 60) {
   G.puDrops = G.puDrops.filter((d) => d.t > 0);
   for (const it of G.area.pickups) { if (G.mode !== 'story') break; if (p.flags['got_' + it.key]) continue;
     if (Math.hypot(it.x * TILE - pl.x, it.y * TILE - pl.y) < 12) { p.flags['got_' + it.key] = true;
-      tutNote('pickup'); if (it.kind === 'orb') giveOrb(it.n); else { C.addItem(p, it.id); Audio8.sfx('pickup'); toast(`Found ${C.ITEMS[it.id].name}`); } saveGame(true); } }
+      tutNote('pickup'); if (it.kind === 'orb') giveOrb(it.n); else if (it.kind === 'hook') { p.flags.hook = true; Audio8.sfx('level'); G.banner = { text: 'Got the ' + CH2.NAMES.item + '!', t: 3 }; toast(CH2.TALK.hookGot, 4); burst(pl.x, pl.y - 14, '#c8c8d0', 20, 70); } else { C.addItem(p, it.id); Audio8.sfx('pickup'); toast(`Found ${C.ITEMS[it.id].name}`); } saveGame(true); } }
   if (G.mode === 'story') for (const it of Q.worldItems(p, G.area.id)) if (Math.hypot(it.x * TILE - pl.x, it.y * TILE - pl.y) < 12 && Q.collect(p, it.quest)) { Audio8.sfx('pickup'); tutNote('pickup'); G.banner = { text: `Found ${it.name}!`, t: 2 }; burst(pl.x, pl.y - 12, '#8ad8ff', 14, 60); questNote(); saveGame(true); }
   for (const d of G.drops) { d.t -= dt; if (Math.hypot(d.x - pl.x, d.y - pl.y) < 12 && G.mode === 'story') { d.t = 0; tutNote('pickup'); C.addItem(p, d.id); Audio8.sfx('pickup'); toast('Bone Biscuit!'); } }
   G.drops = G.drops.filter((d) => d.t > 0);
@@ -735,7 +812,7 @@ function updateWish(dt) {
     if (G.mode === 'hunt') return say([['Pondo', 'Croak. Five hunt lilies, and quick about it too. Your time is logged on the Pond Network.']], () => { w.phase = 'leave'; w.t = 0; finishRun(); });
     say([['Pondo', 'Croak! Water! Real water! Who filled my pond?'], ['Pondo', 'I am Pondo. I keep this pond clean. Keep those lilies, pup: their strength is yours now.'], ['Pondo', 'Here, some Lily Tea from the shallows. Now shoo, I have algae to sort.']], () => {
       C.restorePond(P()); Audio8.sfx('level'); burst(pl.x, pl.y - 16, '#9effe0', 50, 120); toast('Pond restored! Got Lily Tea x2'); w.phase = 'leave'; w.t = 0; saveGame(true); }); }
-  if (w.phase === 'leave' && w.t > 1.6) { G.state = G.state === 'wish' ? 'play' : G.state; G.wish = null; if (G.mode === 'story') { Audio8.music(G.area.music); G.banner = { text: P().flags.cateDown ? 'CHAPTER 1 CLEAR!' : 'The pond is full again!', t: 3 }; } }
+  if (w.phase === 'leave' && w.t > 1.6) { G.state = G.state === 'wish' ? 'play' : G.state; G.wish = null; if (G.mode === 'story') { Audio8.music(G.area.music); G.banner = { text: P().flags.cateDown ? 'CHAPTER 1 CLEAR!' : 'The pond is full again!', t: 3 }; if (CH2.ch2Open(P())) { _qT = -3; toast('Chapter 2: the reed gate west of the village creaked open. Reedwater Marsh awaits!', 3.4); } } }
 }
 
 // ---------------- network modes (simulated) ----------------
@@ -923,6 +1000,7 @@ function update(dt) {
   const hs = G.hitstop > 0 && SET.hitstop; G.hitstop = Math.max(0, G.hitstop - dt); if (hs) dt *= 0.12;
   updatePlayer(dt); updateEnemies(dt); updateBoss(dt); updateShots(dt); updatePickups(dt);
   if (G.mode === 'story' && G.area.id === 'mountain' && !P().flags.cateDown && !G.boss && pl.y < 15 * TILE) startBoss(true);
+  if (G.mode === 'story' && G.area.id === 'grotto' && !P().flags.snapDown && !G.boss && !pl.hook && pl.y < 15 * TILE) startSnap();
 }
 
 function onCatch(kind, x, y) { Audio8.sfx('catch'); burst(x, y, kind === 'firefly' ? '#e8ff9a' : '#ffd0f0', 6, 30); const c = DY.current(G.daily);
@@ -972,7 +1050,7 @@ function panel(x, y, w, h) { R(x, y, w, h, '#1a1420'); R(x + 1, y + 1, w - 2, h 
 // tiny 5x5 pawprint (Inu UI accent)
 function paw(x, y, col) { R(x + 1, y + 2, 3, 3, col); R(x, y, 1, 1, col); R(x + 2, y - 1, 1, 1, col); R(x + 4, y, 1, 1, col); }
 // Cate telegraphs: pounce landing marker, spit wind-up ring, summon sparkles (read the fight before it hits you)
-function drawTelegraphs(ox, oy) { const b = G.boss; if (!b || b.hp <= 0 || b.st === 'intro' || b.st === 'down') return;
+function drawTelegraphs(ox, oy) { const b = G.boss; if (!b || b.hp <= 0 || b.st === 'intro' || b.st === 'down') return; if (b.kind === 'snap') return drawSnapTele(ox, oy);
   if (b.st === 'pounce' && b.t < 1.25 && b.tx != null) { const lock = b.t >= 0.7, k = Math.min(1, b.t / 0.7), x = Math.round(b.tx - ox), y = Math.round(b.ty - oy), r = lock ? 16 : 16 + (1 - k) * 26;
     ctx.globalAlpha = lock ? 0.35 : 0.45 + 0.3 * Math.sin(G.t * 18); ctx.fillStyle = '#ff5f6d'; ctx.beginPath(); ctx.ellipse(x, y, 16, 6, 0, 0, 6.283); ctx.fill();
     ctx.globalAlpha = 0.9; ctx.strokeStyle = '#ffd0d4'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.38, 0, 0, 6.283); ctx.stroke(); ctx.globalAlpha = 1; }
@@ -1005,7 +1083,7 @@ function drawWorld() {
   R(0, 0, VW, VH, '#1a1420');
   const x0 = Math.max(0, Math.floor(ox / TILE)), y0 = Math.max(0, Math.floor(oy / TILE)), x1 = Math.min(a.w - 1, Math.ceil((ox + VW) / TILE)), y1 = Math.min(a.h - 1, Math.ceil((oy + VH) / TILE) + 1);
   const depth = [];
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const ch = a.t[y][x], set = A.tiles[ch] || A.tiles['.']; const v = ch === '~' ? Math.floor(G.t * 2 + x) % 2 : (x * 7 + y * 13) % set.length;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const ch0 = a.t[y][x], ch = ch0 === 'G' && gateOpen() ? '=' : ch0, set = A.tiles[ch] || A.tiles['.']; const v = ch === '~' || ch === 'w' ? Math.floor(G.t * 2 + x) % 2 : (x * 7 + y * 13) % set.length;
     ctx.drawImage(set[v], x * TILE - ox, y * TILE - oy); if (A.TALL[ch]) depth.push({ y: y * TILE + 15, f: () => { const img = A.tall[A.TALL[ch]]; ctx.drawImage(img, x * TILE + 8 - img.width / 2 - ox, y * TILE + 6 - img.height - oy + (ch === 'P' ? 6 : 0)); } }); }
   for (const c of G.craters) { const k = Math.min(1, c.t / 0.25), fade = Math.min(1, (5 - c.t) / 1.5); ctx.globalAlpha = 0.55 * fade; ctx.fillStyle = '#3a2a1e'; ctx.beginPath(); ctx.ellipse(Math.round(c.x - ox), Math.round(c.y - oy), c.r * k, c.r * k * 0.38, 0, 0, 7); ctx.fill();
     ctx.strokeStyle = '#c8b090'; ctx.lineWidth = 1; ctx.stroke(); if (c.t < 0.6) { ctx.globalAlpha = 1 - c.t / 0.6; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(Math.round(c.x - ox), Math.round(c.y - oy), c.r * 0.5 + c.t * 120, (c.r * 0.5 + c.t * 120) * 0.38, 0, 0, 7); ctx.stroke(); } ctx.globalAlpha = 1; }
@@ -1035,20 +1113,22 @@ function drawWorld() {
     const sq = e.hurt > 0 ? e.hurt / 0.16 : 0, ew = Math.round(fr.width * (1 + 0.18 * sq)), eh = Math.round(fr.height * (1 - 0.16 * sq)), ex = Math.round(e.x - ew / 2 - ox + (wind ? Math.round(Math.random() * 2 - 1) : 0)), ey = Math.round(e.y - eh + 2 - oy);
     ctx.drawImage(fr, ex, ey, ew, eh);
     if (e.flash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7; ctx.drawImage(fr, ex, ey, ew, eh); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+    if (e.st === 'tele') { text('!', e.x - ox, e.y - fr.height - 12 - oy, '#ff5f6d', 8, 'center'); if (e.type === 'bubbler') { ctx.globalAlpha = 0.7; R(e.x - ox - 3, e.y - 6 - oy, 6, 5, '#bfe8ff'); ctx.globalAlpha = 1; } }
     if (e.stun > 0) for (let i = 0; i < 3; i++) { const a = G.t * 6 + i * 2.09; R(e.x - ox + Math.cos(a) * 6, e.y - fr.height - 2 - oy + Math.sin(a) * 2, 2, 1, '#ffe066'); }
     if (e.hp < e.max) { R(e.x - 8 - ox, e.y - fr.height - 3 - oy, 16, 3, '#1a1420'); R(e.x - 7 - ox, e.y - fr.height - 2 - oy, Math.ceil(14 * e.hp / e.max), 1, '#ff5f6d'); } } });
-  const b = G.boss; if (b && b.st !== 'down') depth.push({ y: b.y, f: () => { const crouch = b.st === 'pounce' && b.t < 0.7, rage = b.hp < b.max / 2; const fr = A.cate[(rage ? 2 : 0) + (crouch ? 1 : Math.floor(b.t * 5) % 2)]; shadow(b.x, b.y, 20);
+  const b = G.boss; if (b && b.kind === 'snap' && b.st !== 'down') depth.push({ y: b.y, f: () => drawSnap(b, ox, oy, shadow) }); else if (b && b.st !== 'down') depth.push({ y: b.y, f: () => { const crouch = b.st === 'pounce' && b.t < 0.7, rage = b.hp < b.max / 2; const fr = A.cate[(rage ? 2 : 0) + (crouch ? 1 : Math.floor(b.t * 5) % 2)]; shadow(b.x, b.y, 20);
     ctx.drawImage(fr, Math.round(b.x - 32 - ox), Math.round(b.y - 56 - oy)); if (b.flash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; ctx.drawImage(fr, Math.round(b.x - 32 - ox), Math.round(b.y - 56 - oy)); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
     if (crouch) text('!', b.x - ox, b.y - 70 - oy, '#ff5f6d', 14, 'center'); } });
   depth.push({ y: pl.y, f: drawHero });
   depth.sort((p, q) => p.y - q.y).forEach((d) => d.f());
-  for (const s of G.shots) { const x = Math.round(s.x - ox), y = Math.round(s.y - oy); if (s.mine) { const a = Math.atan2(s.vy, s.vx); ctx.strokeStyle = s.col; ctx.lineWidth = 1; for (let k = 0; k < 3; k++) { ctx.globalAlpha = 1 - k * 0.3; ctx.beginPath(); ctx.arc(x - Math.cos(a) * k * 4, y - Math.sin(a) * k * 4, s.r + 2 - k, a - 0.9, a + 0.9); ctx.stroke(); } ctx.globalAlpha = 1; } else if (s.rock) { R(x - 3, y - 3, 6, 6, '#38342f'); R(x - 2, y - 2, 4, 4, '#a39e96'); } else { R(x - 4, y - 3, 8, 6, '#7a1f4f'); R(x - 3, y - 4, 6, 8, '#7a1f4f'); R(x - 3, y - 2, 6, 4, s.col); R(x - 2, y - 2, 2, 2, '#fff'); } }
+  drawHookFx(ox, oy);
+  for (const s of G.shots) { const x = Math.round(s.x - ox), y = Math.round(s.y - oy); if (s.mine) { const a = Math.atan2(s.vy, s.vx); ctx.strokeStyle = s.col; ctx.lineWidth = 1; for (let k = 0; k < 3; k++) { ctx.globalAlpha = 1 - k * 0.3; ctx.beginPath(); ctx.arc(x - Math.cos(a) * k * 4, y - Math.sin(a) * k * 4, s.r + 2 - k, a - 0.9, a + 0.9); ctx.stroke(); } ctx.globalAlpha = 1; } else if (s.rock) { R(x - 3, y - 3, 6, 6, '#38342f'); R(x - 2, y - 2, 4, 4, '#a39e96'); } else if (s.bubble) { ctx.globalAlpha = 0.85; R(x - 4, y - 3, 8, 6, '#3a6a9a'); R(x - 3, y - 4, 6, 8, '#3a6a9a'); R(x - 3, y - 2, 6, 4, '#bfe8ff'); R(x - 2, y - 3, 4, 6, '#bfe8ff'); R(x - 2, y - 2, 2, 2, '#ffffff'); ctx.globalAlpha = 1; } else { R(x - 4, y - 3, 8, 6, '#7a1f4f'); R(x - 3, y - 4, 6, 8, '#7a1f4f'); R(x - 3, y - 2, 6, 4, s.col); R(x - 2, y - 2, 2, 2, '#fff'); } }
   for (const p of G.parts) { ctx.globalAlpha = Math.min(1, p.life * 3); R(p.x - ox, p.y - oy, p.s, p.s, p.col); } ctx.globalAlpha = 1;
   for (const k of G.sparks) { const q = k.t / 0.2, L = Math.round((k.big ? 8 : 5) * (0.5 + q)), x = Math.round(k.x - ox), y = Math.round(k.y - oy); ctx.globalAlpha = 1 - q;
     R(x - L, y, L * 2 + 1, 1, '#fff6c0'); R(x, y - L, 1, L * 2 + 1, '#fff6c0'); const dL = L >> 1; for (let i = 1; i <= dL; i++) { R(x - i, y - i, 1, 1, '#ffb13d'); R(x + i, y - i, 1, 1, '#ffb13d'); R(x - i, y + i, 1, 1, '#ffb13d'); R(x + i, y + i, 1, 1, '#ffb13d'); } if (q < 0.4) R(x - 1, y - 1, 3, 3, '#ffffff'); }
   ctx.globalAlpha = 1;
   for (const r of G.rings) if (!r.ground) { const k = r.t / 0.5, cols = MOVE_COL[r.tier || 1], n = 2 + (r.tier || 1); ctx.lineWidth = 1; for (let i = 0; i < n; i++) { const kk = Math.max(0, k - i * 0.1); if (!kk) continue; ctx.strokeStyle = cols[i % cols.length]; ctx.globalAlpha = 0.8 * (1 - kk); ctx.beginPath(); ctx.ellipse(Math.round(r.x - ox), Math.round(r.y - oy), 8 + kk * r.r, (8 + kk * r.r) * 0.6, 0, 0, 6.283); ctx.stroke(); } ctx.globalAlpha = 1; }
-  { const nf = night(), outdoor = a.id === 'village' || a.id === 'forest', tint = Math.max(nf * 0.42, fireflyBoost() && outdoor ? 0.12 : 0); if (tint > 0.01) { ctx.globalAlpha = tint; ctx.fillStyle = '#140c3a'; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; } }
+  { const nf = night(), outdoor = a.id === 'village' || a.id === 'forest' || a.id === 'marsh', tint = Math.max(a.dark ? 0.22 : 0, nf * 0.42, fireflyBoost() && outdoor ? 0.12 : 0); if (tint > 0.01) { ctx.globalAlpha = tint; ctx.fillStyle = '#140c3a'; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; } }
   G.amb.drawAir(ctx, R, G.cam, VW, VH, G.t, night());
   for (const f of G.floats) text(f.text, Math.round(f.x - ox), Math.round(f.y - oy), f.col, f.big && f.t > 0.7 ? 14 : 8, 'center');
   if (G.state === 'wish') drawWish(ox, oy);
@@ -1141,7 +1221,7 @@ function drawHUD() {
       else if (padOn()) glyph('x', x0 + 11, by + 14); else if (!document.body.classList.contains('touch')) text('E', x0 + 19, by + 15, '#ffe066', 7, 'right'); } }
   if (G.mode === 'story' && !G.banner) { const ty = by + 47 + (Object.keys(G.pu).length ? 22 : 0); Q.trackerLines(p).forEach((l, i) => { let t = l; while (t.length > 4 && measure(t) > VW - bx - 8) t = t.slice(0, -2) + '…'; text(t, bx + 2, ty + i * 10, i ? '#8ad8ff' : '#ffe066', 7); }); }
   if (G.run) text(`${G.mode === 'rush' ? 'BOSS RUSH' : G.mode === 'tourney' ? 'TOURNEY' : 'HUNT'}  ${fmtTime(performance.now() - G.run.t0)}  deaths ${G.run.deaths}`, VW - 8 - rx, G.mode === 'hunt' ? 24 : 8, '#ffe066', 8, 'right');
-  const b = G.boss; if (b && b.st !== 'intro' && b.st !== 'down') { const w = Math.min(220, VW - 40), x = (VW - w) / 2, y = VH - 18; R(x - 1, y - 1, w + 2, 9, '#1a1420'); R(x, y, Math.round(w * b.hp / b.max), 7, '#d8a050'); R(x, y, Math.round(w * b.hp / b.max), 2, '#f6e0b0'); text('CATE', x, y - 10, '#f6e0b0', 8); }
+  const b = G.boss; if (b && b.st !== 'intro' && b.st !== 'down') { const w = Math.min(220, VW - 40), x = (VW - w) / 2, y = VH - 18; R(x - 1, y - 1, w + 2, 9, '#1a1420'); R(x, y, Math.round(w * b.hp / b.max), 7, '#d8a050'); R(x, y, Math.round(w * b.hp / b.max), 2, '#f6e0b0'); text(b.kind === 'snap' ? 'GRUMBLESNAP' : 'CATE', x, y - 10, '#f6e0b0', 8); }
 }
 function drawDialog() {
   const d = G.dialog, [name, line] = d.lines[d.i], w = Math.min(VW - 12, 360), h = 56, x = Math.floor((VW - w) / 2), y = VH - h - 6;

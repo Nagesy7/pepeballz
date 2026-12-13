@@ -19,6 +19,8 @@ function village() {
   for (const [hx, hy] of [[5, 6], [27, 6], [5, 19], [27, 19]]) { a.t[hy + 2][hx + 1] = 'H'; a.wins = 1; }
   a.rect(12, 22, 5, 4, '~'); a.rect(24, 24, 8, 1, 'F');
   a.exits.push({ x: 39, y: 13, w: 1, h: 4, to: 'forest', tx: 2.5, ty: 15 });
+  // Chapter 2: the reed gate on the west road (tile 'G'; solid until Chapter 1 is finished, see game.js gateOpen)
+  a.set(0, 14, '='); a.set(0, 15, '='); a.set(1, 14, 'G'); a.set(1, 15, 'G'); a.exits.push({ x: 0, y: 13, w: 1, h: 4, to: 'marsh', tx: 40.5, ty: 15, req: 'ch2' });
   a.npcs.push({ id: 'elder', coat: 'cream', eq: { top: 'suit_navy', bottom: 'slacks_navy', feet: 'loafers', hat: 'top_hat' }, x: 21.5, y: 8, face: 'down', name: 'Elder Hachi' });
   a.npcs.push({ id: 'akita', coat: 'red', eq: { top: 'jacket_black', bottom: 'slacks_black', feet: 'sneakers_gold', neck: 'chain_gold' }, x: 25, y: 16.2, face: 'left', name: 'Akita Ren' });
   a.npcs.push({ id: 'kai', coat: 'gray', eq: { top: 'hawaiian', bottom: 'chinos', feet: 'loafers' }, x: 14, y: 16.2, face: 'right', name: 'Kai' });
@@ -61,13 +63,42 @@ function mountain() {
   a.boss = { x: 20, y: 7 };
   return a;
 }
+
+// Chapter 2: Reedwater Marsh (west of the village, behind the reed gate)
+function marsh() {
+  const a = area('marsh', 'Reedwater Marsh', 44, 32, '.', 'marsh'), r = mulberry32(44);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 44; x++) { const v = r(); if (v < 0.1) a.set(x, y, ','); else if (v < 0.16) a.set(x, y, 'm'); else if (v < 0.18) a.set(x, y, 'f'); }
+  a.rect(0, 0, 44, 2, 'Q'); a.rect(0, 30, 44, 2, 'Q'); a.rect(0, 0, 2, 32, 'Q'); a.rect(42, 0, 2, 32, 'Q');
+  a.rect(4, 4, 12, 8, '~'); a.rect(26, 4, 12, 7, '~'); a.rect(26, 19, 12, 8, '~'); a.rect(4, 24, 10, 5, '~');
+  for (const [x, y] of [[3, 13], [17, 3], [24, 12], [39, 18], [15, 28], [40, 28], [22, 27]]) a.rect(x, y, 2, 1, 'Q');
+  a.rect(20, 14, 24, 2, '='); a.rect(20, 4, 2, 12, '='); a.rect(6, 20, 15, 2, '='); a.rect(20, 15, 2, 7, '=');
+  a.rect(16, 0, 10, 4, 'M'); a.rect(20, 2, 2, 2, 'O');
+  a.rect(10, 6, 3, 3, '.'); a.set(9, 7, 'y'); a.set(17, 8, 'y'); // hook island in the north-west pool
+  a.exits.push({ x: 43, y: 13, w: 1, h: 4, to: 'village', tx: 3, ty: 15 }, { x: 20, y: 2, w: 2, h: 1.9, to: 'grotto', tx: 18, ty: 36.5 });
+  a.npcs.push({ id: 'juni', coat: 'tan', eq: { top: 'jacket_black', bottom: 'chinos', feet: 'loafers', eyes: 'shades' }, x: 24, y: 17.5, face: 'down', name: 'Reed Warden Juni' });
+  a.spawns.push(['crab', 30, 13], ['crab', 14, 15], ['crab', 10, 22], ['crab', 34, 17], ['bubbler', 36, 12], ['bubbler', 16, 26], ['crab', 25, 28], ['bubbler', 8, 17]);
+  a.pickups.push({ key: 'm_island', kind: 'item', id: 'jerky', x: 11, y: 7 });
+  return a;
+}
+// Lilyroot Grotto: entry chamber (Cattail Hook) -> pool -> crab chamber -> pool -> Grumblesnap's arena
+function grotto() {
+  const a = area('grotto', 'Lilyroot Grotto', 36, 40, 'W', 'grotto');
+  a.rect(6, 2, 24, 13, 'o'); a.rect(7, 3, 3, 2, 'w'); a.rect(26, 3, 3, 2, 'w'); a.rect(6, 15, 24, 3, 'w');
+  a.rect(8, 18, 20, 9, 'o'); a.rect(8, 27, 20, 3, 'w'); a.rect(12, 30, 12, 8, 'o'); a.rect(17, 38, 2, 2, 'o');
+  a.set(18, 13, 'Y'); a.set(17, 19, 'Y'); a.set(18, 25, 'Y'); a.set(17, 31, 'Y');
+  a.exits.push({ x: 17, y: 39, w: 2, h: 1, to: 'marsh', tx: 20.5, ty: 5.5 });
+  a.spawns.push(['crab', 11, 21], ['crab', 24, 22], ['crab', 14, 24], ['bubbler', 22, 20], ['bubbler', 11, 19]);
+  a.pickups.push({ key: 'g_hook', kind: 'hook', x: 14, y: 33 });
+  a.boss = { x: 18, y: 7 }; a.dark = true;
+  return a;
+}
 export function buildWorld() {
-  const W = { village: village(), forest: forest(), mountain: mountain() };
+  const W = { village: village(), forest: forest(), mountain: mountain(), marsh: marsh(), grotto: grotto() };
   for (const a of Object.values(W)) for (const p of [...a.pickups, ...a.npcs]) { const x = Math.floor(p.x), y = Math.floor(p.y); if ('TPrRM~^HDF'.includes(a.get(x, y))) a.set(x, y, a.id === 'mountain' ? 'g' : '.'); }
   return W;
 }
 // walkable candidate spots for the seeded weekly hunt (fixed list so every player gets the same set)
 export function huntSpots(W) {
-  const out = []; for (const a of Object.values(W)) for (let y = 3; y < a.h - 3; y += 3) for (let x = 3; x < a.w - 3; x += 4) if ('.,f=g*'.includes(a.get(x, y)) && !(a.id === 'mountain' && y < 16)) out.push({ area: a.id, x: x + 0.5, y: y + 0.5 });
+  const out = []; for (const a of ['village', 'forest', 'mountain'].map((id) => W[id])) for (let y = 3; y < a.h - 3; y += 3) for (let x = 3; x < a.w - 3; x += 4) if ('.,f=g*'.includes(a.get(x, y)) && !(a.id === 'mountain' && y < 16)) out.push({ area: a.id, x: x + 0.5, y: y + 0.5 });
   return out;
 }

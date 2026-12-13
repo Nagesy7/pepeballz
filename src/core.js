@@ -1,3 +1,4 @@
+import { guardSave } from './chapter2.js';
 // Core rules (game title lives in config.js): pure logic shared by the game and node tests (no DOM).
 export const SAVE_KEY = 'pepeballz.save.v1';
 export const ITEMS = {
@@ -83,7 +84,7 @@ export function restorePond(p) {
 }
 // Old saves: drop legacy orb6/orb7, map the old 'wished' flag to pondRestored.
 export function migrate(p) {
-  p.orbs = (p.orbs || []).filter((id) => lily(id)); if (p.flags?.wished) p.flags.pondRestored = true; p.quests = normQuests(p.quests); return p;
+  p.orbs = (p.orbs || []).filter((id) => lily(id)); if (p.flags?.wished) p.flags.pondRestored = true; p.quests = normQuests(p.quests); return guardSave(p);
 }
 export const serialize = (p, extra = {}) => JSON.stringify({ v: 1, t: Date.now(), p, ...extra });
 export function deserialize(str) {

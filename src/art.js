@@ -36,7 +36,20 @@ tile('H', 2, (g, v) => { g.fillStyle = '#f2e2c0'; g.fillRect(0, 0, T, T); g.fill
 tile('D', 1, (g) => { g.fillStyle = '#f2e2c0'; g.fillRect(0, 0, T, T); g.fillStyle = '#5a3a20'; g.fillRect(3, 2, 10, 14); g.fillStyle = '#8f5d32'; g.fillRect(4, 3, 8, 13); g.fillStyle = '#f6c94c'; g.fillRect(10, 9, 1, 2); });
 tile('F', 1, (g) => { grass(g); g.fillStyle = '#8f5d32'; g.fillRect(0, 6, T, 2); g.fillRect(0, 11, T, 2); g.fillStyle = '#6e4524'; g.fillRect(2, 4, 3, 11); g.fillRect(11, 4, 3, 11); g.fillStyle = '#b07a42'; g.fillRect(2, 4, 1, 11); g.fillRect(11, 4, 1, 11); });
 tile('A', 1, (g) => { g.fillStyle = '#b8b2a8'; g.fillRect(0, 0, T, T); g.fillStyle = '#6f6a62'; g.fillRect(1, 5, 14, 11); g.fillStyle = '#d0cbc2'; g.fillRect(1, 5, 14, 2); g.fillStyle = '#8c857a'; g.fillRect(2, 7, 12, 8); blob(g, 8, 5, 4.5, 3.5, '#4fc25a', '#2f8a3c', '#a6f0a0', '#1d4a22'); px(g, 6, 4, INK); px(g, 10, 4, INK); });
-export const SOLID = new Set(['T', 'P', 'R', 'r', '^', 'H', 'D', 'M', 'A', '~', 'F']);
+
+// ---- Chapter 2 tiles: marsh mud, cattails, reed gate, cave mouth, grotto floor / wall / deep pool, reed hook posts ----
+tile('m', 2, (g) => { speck(g, '#7a6a3a', ['#6a5a30', '#8a7a48', '#5e4e28'], 28); g.fillStyle = '#5e7a8a'; g.fillRect(3 + (rnd() * 6 | 0), 9, 4, 1); });
+tile('Q', 2, (g, v) => { grass(g); for (let i = 0; i < 4; i++) { const x = 1 + i * 4 + v; g.fillStyle = '#2d6a2a'; g.fillRect(x, 4 + (i % 2) * 2, 1, 12); g.fillStyle = '#4e9636'; g.fillRect(x + 1, 7, 1, 8); g.fillStyle = '#5a3a20'; g.fillRect(x - 1, 2 + (i % 2) * 2, 3, 5); g.fillStyle = '#8f5d32'; g.fillRect(x - 1, 2 + (i % 2) * 2, 1, 4); } });
+tile('G', 1, (g) => { speck(g, '#dcb878', ['#c9a062', '#e8cc94'], 20); g.fillStyle = '#3f2814'; g.fillRect(0, 0, 4, 16); g.fillRect(12, 0, 4, 16); g.fillStyle = '#8f5d32'; g.fillRect(1, 0, 2, 16); g.fillRect(13, 0, 2, 16);
+  for (let y = 3; y < 14; y += 3) { g.fillStyle = '#b8a050'; g.fillRect(3, y, 10, 2); g.fillStyle = '#8a7a30'; g.fillRect(3, y + 1, 10, 1); } g.fillStyle = '#f6c94c'; g.fillRect(7, 7, 2, 2); });
+tile('O', 1, (g) => { g.fillStyle = '#8a6a4a'; g.fillRect(0, 0, T, T); g.fillStyle = '#4e3824'; g.fillRect(1, 2, 14, 14); g.fillStyle = '#1a1420'; g.fillRect(2, 4, 12, 12); g.fillStyle = '#2a2236'; g.fillRect(4, 6, 8, 10); });
+tile('o', 3, (g) => { speck(g, '#5a6a6a', ['#4e5e5e', '#687878', '#4a5858'], 24); for (let i = 0; i < 3; i++) px(g, rnd() * T | 0, rnd() * T | 0, '#4f8f3c'); });
+tile('W', 2, (g, v) => { g.fillStyle = '#3e4a56'; g.fillRect(0, 0, T, T); for (let x = 0; x < T; x += 4) { g.fillStyle = '#323c46'; g.fillRect(x + (v * 2) % 4, 0, 1, T); } g.fillStyle = '#5a6a78'; g.fillRect(0, 0, T, 2); g.fillStyle = '#262e36'; g.fillRect(0, 14, T, 2); for (let i = 0; i < 3; i++) { const x = rnd() * 14 | 0; g.fillStyle = '#3f7a3a'; g.fillRect(x, 2, 2, 2 + (rnd() * 5 | 0)); } });
+tile('w', 2, (g, v) => { g.fillStyle = '#1f5a8a'; g.fillRect(0, 0, T, T); g.fillStyle = '#184a74'; g.fillRect(0, 11, T, 5); for (let i = 0; i < 3; i++) { const x = (i * 6 + v * 3) % 13, y = 3 + i * 4; g.fillStyle = '#4a90c8'; g.fillRect(x, y, 4, 1); } });
+const post = (g) => { g.fillStyle = '#3f2814'; g.fillRect(5, 3, 6, 13); g.fillStyle = '#8f5d32'; g.fillRect(6, 3, 3, 13); g.fillStyle = '#b8a050'; g.fillRect(5, 8, 6, 2); g.fillStyle = '#1a1420'; g.fillRect(4, 0, 8, 4); g.fillStyle = '#c8c8d0'; g.fillRect(5, 1, 6, 2); g.fillStyle = '#ffffff'; g.fillRect(5, 1, 2, 1); };
+tile('Y', 1, (g) => { speck(g, '#5a6a6a', ['#4e5e5e', '#687878'], 20); post(g); });
+tile('y', 1, (g) => { grass(g); post(g); });
+export const SOLID = new Set(['T', 'P', 'R', 'r', '^', 'H', 'D', 'M', 'A', '~', 'F', 'Q', 'G', 'W', 'w', 'Y', 'y']);
 export const TALL = { T: 'canopy', P: 'pine' };
 const [canopy, cg] = mk(26, 24); seed = 99; blob(cg, 13, 11, 12, 10.5, '#3f9a3a', '#2d7430', '#6cc456', '#1c4a20'); for (let i = 0; i < 16; i++) px(cg, 5 + rnd() * 16 | 0, 4 + rnd() * 12 | 0, rnd() < .5 ? '#5ab64a' : '#2d7430');
 const [pine, pg] = mk(24, 28); for (let i = 0; i < 4; i++) blob(pg, 12, 5 + i * 5, 4 + i * 2.6, 4, i % 2 ? '#2f7a52' : '#36885c', '#215a3c', '#e8f2f8', '#123824');
@@ -111,7 +124,29 @@ const H = { rin: ['#f4c8a0', '#3a2a6a', '#e0603a', '#2e4a7a', 1], tomo: ['#d8a07
 // 'Focus' power-up for human allies: eyes glow, hair keeps its natural colour (no glowing/spiked hair)
 const SPARK = { rin: '#3a2a6a', aki: '#6a3a1a' };
 function humans() { const o = {}; for (const k in H) { o[k] = [0, 1, 0, 2].map((st) => human(...H[k], st)); if (SPARK[k]) o[k + '_spark'] = [0, 1, 0, 2].map((st) => human(H[k][0], SPARK[k], H[k][2], H[k][3], H[k][4], st, '#5ff0ff')); } return o; }
+
+// Reedclaws (Chapter 2 enemy family): Reedclaw Scuttler (teal shell, coral claws) and Bubbleclaw (violet shell, blows bubbles)
+function crab(f, col, shade, hi, claw, bub) { const [c, g] = mk(22, 17); const O = '#2a1418', R = (x, y, w, h, cc) => { g.fillStyle = cc; g.fillRect(x, y, w, h); };
+  for (let i = 0; i < 3; i++) { const yy = 10 + i * 2 + ((i + f) % 2); R(1 + i, yy, 4, 1, O); R(17 - i, yy, 4, 1, O); }
+  blob(g, 11, 11, 8, 5, col, shade, hi, O);
+  for (const s of [-1, 1]) { R(11 + s * 3, 3, 1, 4, O); R(11 + s * 3 - 1, 1, 3, 3, '#fff4e0'); px(g, 11 + s * 3, 2, O); }
+  const cy = f ? 5 : 6; blob(g, 3, cy, 3, 2.5, claw, shade, null, O); blob(g, 19, cy, 3, 2.5, claw, shade, null, O); R(1, cy - 1, 2, 1, O); R(19, cy - 1, 2, 1, O);
+  R(9, 13, 4, 1, O); if (bub) { blob(g, 11, 15, 2, 2, '#bfe8ff', null, '#ffffff', '#3a6a9a'); } return c; }
+// Grumblesnap: grumpy old mire turtle, mossy shell with a lily pad. poses: 0/1 idle, 2 crouch (lunge wind-up), 3 rear (slam wind-up), 4 shell (spin), 5 dizzy
+function snapper(pose) { const [c, g] = mk(72, 54); const O = '#1e2a16', R = (x, y, w, h, cc) => { g.fillStyle = cc; g.fillRect(x, y, w, h); };
+  const tuck = pose === 4, sy = pose === 3 ? 22 : 27;
+  if (!tuck) for (const [lx, ly] of [[14, 45], [58, 45], [21, 48], [51, 48]]) blob(g, lx, ly - (pose === 3 && ly === 45 ? 6 : 0), 5, 4, '#6a7a3a', '#4e5e2a', '#8a9a52', O);
+  blob(g, 36, sy, 26, 17, '#3f6a3a', '#2d5030', '#5a8a4a', O);
+  for (const [x, y] of [[26, sy - 4], [36, sy - 8], [46, sy - 4], [30, sy + 5], [42, sy + 5]]) blob(g, x, y, 4.5, 3.5, '#4f7a3e', '#3a6034', null, '#2a4a26');
+  blob(g, 30, sy - 13, 8, 3, '#4fa04a', '#357a34', '#7fd46c', '#173a18'); blob(g, 33, sy - 16, 2.5, 2.5, '#ff8fb5', '#e06090', '#ffd0e0', '#5a1a30');
+  R(12, sy + 12, 48, 3, '#c8b078'); R(12, sy + 15, 48, 1, O);
+  if (!tuck) { const hx = 36, hy = pose === 2 ? sy + 17 : pose === 3 ? sy - 2 : sy + 13 + (pose === 1 ? 1 : 0);
+    blob(g, hx, hy, 11, 8, '#7a8a42', '#5a6a2e', '#9aaa5a', O); R(hx - 4, hy + 3, 9, 3, '#d8b048'); R(hx - 3, hy + 6, 7, 1, O);
+    for (const s of [-1, 1]) { const ex = hx + s * 6; if (pose === 5) { R(ex - 2, hy - 3, 4, 1, '#fff4c0'); R(ex - 2, hy - 1, 4, 1, '#fff4c0'); R(ex - 1, hy - 2, 2, 1, O); }
+      else { R(ex - 2, hy - 3, 4, 3, pose === 2 || pose === 3 ? '#ff5f6d' : '#fff4c0'); R(ex, hy - 3, 1, 3, O); R(ex - 3, hy - 5 + (s > 0 ? 0 : 0), 6, 1, O); } } }
+  else { R(31, sy + 9, 3, 2, '#ff5f6d'); R(38, sy + 9, 3, 2, '#ff5f6d'); }
+  return c; }
 export function buildArt() {
-  return { tiles, SOLID, TALL, tall, cate: [cate(0, 0), cate(1, 0), cate(0, 1), cate(-1, 1)], kitten: [kitten(0), kitten(1)], boar: [boar(0), boar(1)], golem: [golem(0), golem(1)],
+  return { tiles, SOLID, TALL, tall, cate: [cate(0, 0), cate(1, 0), cate(0, 1), cate(-1, 1)], kitten: [kitten(0), kitten(1)], boar: [boar(0), boar(1)], golem: [golem(0), golem(1)], crab: [0, 1].map((f) => crab(f, '#3fa0a0', '#2a7878', '#7ad0c8', '#ff7a5a')), bubbler: [0, 1].map((f) => crab(f, '#7a6ad0', '#544aa0', '#a89cf0', '#8ad8ff', 1)), snap: [0, 1, 2, 3, 4, 5].map(snapper),
     toad: [toad(0), toad(1)], orbs: [1, 2, 3, 4, 5].map(orb), bone, chest, humans: humans() };
 }
