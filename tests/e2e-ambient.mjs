@@ -19,7 +19,7 @@ let apiEntries = null; try { const g = async (p) => (await (await fetch(FD.FEED_
 // ---------- desktop ----------
 { const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); const page = await ctx.newPage(); const errs = []; watch(page, errs);
   await page.goto(url('time=day')); await page.evaluate(() => localStorage.clear()); await page.reload(); await ready(page);
-  await page.waitForFunction(() => window.__pb.feed && window.__pb.feed.status, null, { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(1200);
+  await page.evaluate(() => window.__pb.refreshFeed()); await page.waitForFunction(() => window.__pb.feed && window.__pb.feed.status, null, { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(1200);
   const t = await page.evaluate(() => { const G = window.__pb; return { id: G.daily.id, date: G.daily.date, feed: G.feed && { status: G.feed.status, rows: G.feed.rows, source: G.feed.source } }; });
   const today = DY.sydneyDate(); check('daily: challenge matches deterministic Sydney rotation', t.id === DY.challengeFor(today).id && t.date === today, `${today} -> ${t.id}`);
   check('feed: status loaded', ['ok', 'empty', 'error'].includes(t.feed?.status), t.feed?.status);

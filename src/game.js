@@ -1,4 +1,5 @@
 // Vanilla JS canvas action RPG. Original IP. Display title comes from config.js (GAME_TITLE).
+import * as RN from './runs.js';
 import * as C from './core.js';
 import * as K from './kibble.js';
 import { Audio8 } from './audio.js';
@@ -234,7 +235,10 @@ function loadNet() { try { G.root = JSON.parse(STORE.getItem(NET_KEY)) || {}; } 
 const saveNet = () => STORE.setItem(NET_KEY, JSON.stringify(G.root));
 loadNet();
 // settings (sound / volume / ambience / feel) persist under their own key; old saves untouched
-const SET = ST.load(STORE); G.settings = SET; const saveSettings = () => { ST.save(STORE, SET); syncMuteBtn(); };
+const SET = ST.load(STORE); G.settings = SET;
+// Assist mode (story only): slower foes + softer hits. Always off in Hunt, Boss Rush, Tourney (prize modes keep identical scoring); daily progress pauses while on.
+const ASSIST = { slow: 0.7, dmg: 0.6 }; const assistOn = () => !!SET.assist && G.mode === 'story'; G.assistOn = assistOn; G.ASSIST = ASSIST;
+G.localRuns = RN.load(STORE); const logRun = (run) => { G.localRuns = RN.add(STORE, G.localRuns, run); }; const saveSettings = () => { ST.save(STORE, SET); syncMuteBtn(); };
 Audio8.setVolume(SET.volume); Audio8.setMuted(SET.muted); Audio8.setAmbience(SET.ambience);
 const muteBtn = document.getElementById('muteBtn');
 function syncMuteBtn() { if (!muteBtn) return; muteBtn.textContent = SET.muted ? '🔇' : '🔊'; muteBtn.setAttribute('aria-pressed', SET.muted ? 'true' : 'false'); muteBtn.title = SET.muted ? 'Sound off (M)' : 'Sound on (M)'; }
@@ -244,7 +248,7 @@ muteBtn?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopProp
 // daily challenge (Sydney date) + real recent-runs feed
 G.daily = DY.load(STORE); const saveDaily = () => DY.save(STORE, G.daily); saveDaily();
 let _dayChk = 0;
-function dailyEv(ev, n = 1, key) { if (!G.daily) return; const r = DY.track(G.daily, ev, n, key); if (!r && G.daily.done) return; saveDaily();
+function dailyEv(ev, n = 1, key) { if (!G.daily || assistOn()) return; const r = DY.track(G.daily, ev, n, key); if (!r && G.daily.done) return; saveDaily();
   if (r) { const c = K.COSMETICS[r.cosmetic]; Audio8.sfx('level'); G.banner = { text: `Daily done: ${r.completed.name}! +${r.bones} bones`, t: 3 }; toast(`Unlocked ${c ? c.name : 'a cosmetic'} (Cosmetics menu)${G.mode === 'story' && G.p ? '' : '. Bones go to your story save.'}`, 3); claimDaily(); } }
 function claimDaily() { if (G.mode !== 'story' || !G.p || !G.daily.bank || G.state === 'title') return; const b = DY.claimBank(G.daily, G.p); if (b) { saveDaily(); if (G.area) saveGame(true); } }
 G.dailyEv = dailyEv;
@@ -348,6 +352,8 @@ function settingsMenu() {
       { label: `Hit-stop: ${on(SET.hitstop)}`, sub: 'Tiny pause on big hits', act: () => { SET.hitstop = !SET.hitstop; saveSettings(); } },
       { label: `Effects: ${SET.fx}  <>`, sub: 'auto lowers critters / particles when FPS drops', lr: (d) => { SET.fx = FX[(FX.indexOf(SET.fx) + d + 3) % 3]; applyFx(); saveSettings(); }, act: () => { SET.fx = FX[(FX.indexOf(SET.fx) + 1) % 3]; applyFx(); saveSettings(); } },
       { label: `Stick deadzone: ${Math.round((SET.padDeadzone ?? 0.2) * 100)}%  <>`, sub: 'Controller left stick dead zone', lr: (d) => { SET.padDeadzone = Math.max(0.05, Math.min(0.5, Math.round(((SET.padDeadzone ?? 0.2) + d * 0.05) * 100) / 100)); saveSettings(); }, act: () => { SET.padDeadzone = (SET.padDeadzone ?? 0.2) >= 0.5 ? 0.05 : Math.round(((SET.padDeadzone ?? 0.2) + 0.05) * 100) / 100; saveSettings(); } },
+      { label: `Damage numbers: ${on(SET.dmgNums !== false)}`, sub: 'Numbers that pop off hits', act: () => { SET.dmgNums = SET.dmgNums === false; saveSettings(); } },
+      ...(G.mode === 'story' && G.state !== 'title' ? [{ label: `Assist mode: ${on(SET.assist)}`, dom: 'assistToggle', sub: 'Story only: slower foes, softer hits. Daily progress pauses while on. Always off in Hunt, Rush, Tourney.', act: () => { SET.assist = !SET.assist; saveSettings(); toast(SET.assist ? 'Assist on (story only)' : 'Assist off'); } }] : []),
       { label: 'Back', act: closeMenu }] });
 }
 function applyFx() { const q = SET.fx === 'low' ? 0 : SET.fx === 'high' ? 2 : smallScreen() ? 1 : 2; G.perf.q = G.perf.maxQ = q; }
@@ -558,7 +564,7 @@ function updateReedclaw(e, dt, dx, dy, dist) { const T = e.T;
   contact(); }
 // Grumblesnap, the grumpy grotto turtle (mid-boss). Pattern + timings in src/chapter2.js: every attack telegraphs first (tele), then acts, then recovers.
 function startSnap() { const a = W.grotto.boss; G.boss = { kind: 'snap', x: a.x * TILE, y: a.y * TILE, hp: CH2.SNAP_HP, max: CH2.SNAP_HP, st: 'intro', ph: 'tele', t: 0, seq: 0, flash: 0, vx: 0, vy: 0, lock: false, ang: 1.57 };
-  G.enemies.forEach((e) => (e.dead = true)); Audio8.music('boss'); Audio8.sfx('croak'); G.shake = 0.3;
+  G.enemies.forEach((e) => (e.dead = true)); Audio8.music('snap'); Audio8.sfx('croak'); G.shake = 0.3;
   say(CH2.TALK.snapIntro, () => { if (!G.boss) return; G.boss.st = 'walk'; G.boss.ph = 'act'; G.boss.t = 0; G.banner = { text: 'GRUMBLESNAP, THE GROTTO TURTLE', t: 2 }; }); }
 function updateSnap(dt) { const b = G.boss, M = CH2.SNAP_MOVES[b.st], dx = pl.x - b.x, dy = pl.y - b.y, dist = Math.hypot(dx, dy) || 1, rage = b.hp < b.max / 2;
   const next = () => { const n = CH2.snapNext(b.seq, rage); b.seq = n.seq; b.st = n.st; b.t = 0; b.ph = n.st === 'walk' ? 'act' : 'tele'; if (b.ph === 'tele') { b.ang = Math.atan2(dy, dx); G.teleLog = [...(G.teleLog || []).slice(-20), { st: b.st, ph: 'tele', t: G.t }]; } };
@@ -585,7 +591,7 @@ function drawSnap(b, ox, oy, shadow) { let pose = Math.floor(b.t * 3) % 2;
   const fr = A.snap[pose], shake = b.ph === 'tele' && b.st !== 'intro' ? Math.round(Math.sin(G.t * 40)) : 0, x = Math.round(b.x - 36 - ox + shake), y = Math.round(b.y - 52 - oy); shadow(b.x, b.y, 26);
   ctx.drawImage(fr, x, y); if (b.flash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; ctx.drawImage(fr, x, y); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
   if (pose === 5) for (let i = 0; i < 3; i++) { const a = G.t * 6 + i * 2.09; R(b.x - ox + Math.cos(a) * 12, y - 2 + Math.sin(a) * 3, 2, 2, '#ffe066'); } }
-function snapDown() { const b = G.boss; b.st = 'down'; G.enemies.forEach((e) => (e.dead = true)); G.shots = []; burst(b.x, b.y - 16, '#7fd46c', 60, 140); G.shake = 0.5; Audio8.sfx('croak');
+function snapDown() { const b = G.boss; b.st = 'down'; logRun({ kind: 'snap', level: P().level }); G.enemies.forEach((e) => (e.dead = true)); G.shots = []; burst(b.x, b.y - 16, '#7fd46c', 60, 140); G.shake = 0.5; Audio8.sfx('croak');
   const ups = C.gainXp(P(), CH2.REWARDS.snap.xp); P().bones += CH2.REWARDS.snap.bones; P().flags.snapDown = true;
   say(CH2.TALK.snapDown, () => { G.boss = null; Audio8.music(G.area.music); G.banner = { text: ups ? 'Grumblesnap calmed!  Lv ' + P().level : 'Grumblesnap calmed!', t: 3 }; toast('+' + CH2.REWARDS.snap.bones + ' bones. Tell Juni in the marsh.', 3); saveGame(true); }); }
 G.CH2 = CH2; G.startSnap = startSnap; G.tryHook = tryHook; G.hookAim = hookAim; G.gateOpen = gateOpen; G.W = W; G.spawnEnemy = spawnEnemy;
@@ -607,15 +613,15 @@ function updateCut(dt) {
 function burst(x, y, col, n = 10, sp = 60) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = sp * (0.3 + Math.random()); G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.4 + Math.random() * 0.4, col, s: 1 + (Math.random() * 2 | 0) }); } }
 const float = (x, y, text, col = '#fff', big = false) => G.floats.push({ x, y, text: String(text), col, t: 0.9, big, vx: big ? (Math.random() - 0.5) * 20 : 0 });
 const dust = (x, y, n = 5) => { for (let i = 0; i < n; i++) G.parts.push({ x: x + (Math.random() - 0.5) * 10, y: y - 1, vx: (Math.random() - 0.5) * 40, vy: -8 - Math.random() * 16, life: 0.3 + Math.random() * 0.2, col: Math.random() < 0.5 ? '#c8b090' : '#a08a6a', s: 2 }); };
-const spark = (x, y, big) => { if (G.sparks.length < 12) G.sparks.push({ x, y, t: 0, big, a: Math.random() * 0.8 }); };
+const spark = (x, y, big, col) => { if (G.sparks.length < 16) { const a0 = Math.random() * 6.283; G.sparks.push({ x, y, t: 0, big, col, a: Math.random() * 0.8, sh: [0, 1, 2, 3, 4].map((i) => a0 + i * 1.257 + Math.random() * 0.5) }); } G.sparkCount = (G.sparkCount || 0) + 1; };
 function auraColor() { const c = K.COSMETICS[P().cosmetics.aura]; return (c && (!c.forms || c.forms.includes(Math.max(1, pl.stage))) && c.color) || STAGES[Math.max(1, pl.stage)].aura; }
 function boltColor() { const c = K.COSMETICS[P()?.cosmetics?.bolt]; return c?.color || '#e8ff9a'; } // holder cosmetics tint the aura only, never the fur
 function beamColor() { const c = K.COSMETICS[P().cosmetics.beam]; return c?.color === 'rainbow' ? `hsl(${(G.t * 400) % 360},100%,65%)` : c?.color || '#7ff0ff'; }
 function hurtPlayer(raw, fromX, fromY) {
   if (pl.inv > 0 || pl.dash > 0 || pl.pounce || G.state !== 'play') return;
   if (powersOn() && PW.shieldBlock(G.pu)) { pl.inv = 0.6; Audio8.sfx('block'); float(pl.x, pl.y - 30, 'BLOCK', '#f6e7c8'); burst(pl.x, pl.y - 12, '#f6e7c8', 8); return; }
-  const dmg = C.damageTaken(P(), raw, { stage: pl.stage }); P().hp -= dmg; pl.inv = 0.9; pl.flash = 0.2; G.shake = 0.18; G.hitstop = Math.max(G.hitstop, 0.05); Audio8.sfx('hurt');
-  const a = Math.atan2(pl.y - fromY, pl.x - fromX); pl.kx = Math.cos(a) * 160; pl.ky = Math.sin(a) * 160; float(pl.x, pl.y - 30, dmg, '#ff6b6b');
+  const dmg = assistOn() ? Math.max(1, Math.round(C.damageTaken(P(), raw, { stage: pl.stage }) * ASSIST.dmg)) : C.damageTaken(P(), raw, { stage: pl.stage }); P().hp -= dmg; pl.inv = 0.9; pl.flash = 0.2; G.shake = 0.18; G.hitstop = Math.max(G.hitstop, 0.05); Audio8.sfx('hurt');
+  const a = Math.atan2(pl.y - fromY, pl.x - fromX); pl.kx = Math.cos(a) * 160; pl.ky = Math.sin(a) * 160; if (SET.dmgNums !== false) float(pl.x, pl.y - 30, dmg, '#ff6b6b'); spark(pl.x, pl.y - 14, false, '#ff6b6b');
   if (P().hp <= 0) die();
 }
 function die() {
@@ -626,7 +632,7 @@ function die() {
   openMenu({ title: 'You fainted...', noBack: true, items: [{ label: 'Continue from last save', act: () => { G.menu = null; continueGame(); } }, { label: 'Title screen', act: () => { G.menu = null; toTitle(); } }] });
 }
 function hitEnemy(e, dmg, ang, kb, isBoss) { if (isBoss && e.kind === 'snap') { if (e.st === 'spin' && e.ph === 'act') { dmg = Math.max(1, Math.round(dmg * 0.3)); float(e.x, e.y - 50, 'TINK', '#c8c8d0'); } else if (e.st === 'spin' && e.ph === 'rec') dmg = Math.round(dmg * 1.5); } if (powersOn() && PW.has(G.pu, 'berry')) dmg = Math.max(1, Math.round(dmg * (G.pu.berry.dmgMult || 1)));
-  const big = kb > 150; e.hp = Math.max(0, e.hp - dmg); e.flash = 0.12; e.hurt = 0.16; float(e.x + (Math.random() - 0.5) * 6, e.y - (isBoss ? 40 : 20), dmg, big ? '#ffb13d' : pl.ascend ? '#ffe066' : '#fff', big); burst(e.x, e.y - 8, '#fff6c0', 5);
+  const big = kb > 150; e.hp = Math.max(0, e.hp - dmg); e.flash = 0.12; e.hurt = 0.16; if (SET.dmgNums !== false) float(e.x + (Math.random() - 0.5) * 6, e.y - (isBoss ? 40 : 20), dmg, big ? '#ffb13d' : pl.ascend ? '#ffe066' : '#fff', big); burst(e.x, e.y - 8, '#fff6c0', 5);
   spark(e.x + (Math.random() - 0.5) * 4, e.y - (isBoss ? 20 : 9), big); G.hitstop = Math.max(G.hitstop, big ? 0.07 : 0.035); G.lastHit = G.t;
   if (!isBoss) { e.vx = Math.cos(ang) * kb; e.vy = Math.sin(ang) * kb; e.kb = 0.18; e.st = 'chase'; }
   G.shake = Math.max(G.shake, big ? 0.12 : 0.05);
@@ -760,14 +766,16 @@ function updateShots(dt) {
 function startBoss(intro = true) {
   const a = W.mountain.boss; G.boss = { x: a.x * TILE, y: a.y * TILE, hp: 700, max: 700, st: 'intro', t: 0, cd: 1, vx: 0, vy: 0, flash: 0, lock: true, seq: 0 };
   if (G.mode === 'rush') { G.boss.hp = G.boss.max = 900; }
-  Audio8.music('boss'); Audio8.sfx('meow'); G.shake = 0.4;
+  Audio8.music('cate'); Audio8.sfx('meow'); G.shake = 0.4;
   const go = () => { G.boss.st = 'hop'; G.boss.t = 0; G.banner = { text: 'CATE, THE CATNIP QUEEN', t: 2 }; };
   if (intro) say([['Cate', 'Mrrrowww~! A little doggy came all the way up here? This kibble is MINE now.'], ['Cate', 'Every kit I cuddle makes me stronger. Let\'s see how well you fetch!']], go); else go();
 }
 function bossShootRing(n, sp) { const b = G.boss, off = Math.random(); for (let i = 0; i < n; i++) { const a = (i + off) / n * 6.283; G.shots.push({ x: b.x, y: b.y - 16, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 4, dmg: 12, t: 3, col: '#b8a0d8' }); } Audio8.sfx('blast'); }
+const SNAP_TOP_Y = 5.5 * TILE;
 function updateBoss(dt) {
   const b = G.boss; if (!b || b.hp <= 0) return; b.t += dt; b.flash -= dt; if (b.st === 'intro') return;
-  if (b.kind === 'snap') return updateSnap(dt);
+  if (b.kind === 'snap') { updateSnap(dt); if (G.boss === b && b.st !== 'down') b.y = Math.max(SNAP_TOP_Y, b.y); return; } // keep him off the top rows so the phone HUD stays clear
+  if (b.st !== b._ls || b.t < (b._lt ?? 0)) { b._ls = b.st; if (b.st === 'spit' || b.st === 'pounce' || b.st === 'summon') { (G.teleLog ||= []).push({ boss: 'cate', move: b.st, t: G.t }); if (G.teleLog.length > 40) G.teleLog.shift(); } } b._lt = b.t;
   const rage = b.hp < b.max / 2, dx = pl.x - b.x, dy = pl.y - b.y, dist = Math.hypot(dx, dy) || 1, k = rage ? 1.35 : 1;
   const next = () => { const order = ['hop', 'spit', 'pounce', 'hop', 'summon', 'pounce', 'spit']; b.seq = (b.seq + 1) % order.length; b.st = order[b.seq]; b.t = 0; };
   if (b.st === 'hop') { const sp = 38 * k * (Math.sin(b.t * 7) > 0 ? 1.6 : 0.3); moveBody(b, dx / dist * sp * dt, dy / dist * sp * dt, 14, 6); if (b.t > 2.2) next(); }
@@ -778,7 +786,7 @@ function updateBoss(dt) {
   for (const e of G.enemies) if (!e.dead && e.type === 'kitten' && Math.hypot(e.x - b.x, e.y - b.y) < 24 && b.st !== 'summon') { e.dead = true; b.hp = Math.min(b.max, b.hp + 45); float(b.x, b.y - 48, 'PURR! +45', '#d8a050'); burst(b.x, b.y - 16, '#e0a060', 20); Audio8.sfx('meow'); }
   if (Math.hypot(dx, dy + 8) < 24) hurtPlayer(b.st === 'pounce' ? 22 : 16, b.x, b.y);
 }
-function bossDown() {
+function bossDown() { if (G.mode === 'story') logRun({ kind: 'cate', level: P().level });
   const b = G.boss; if (b.kind === 'snap') return snapDown(); b.st = 'down'; G.enemies.forEach((e) => (e.dead = true)); G.shots = []; burst(b.x, b.y - 16, '#e0a060', 60, 140); G.shake = 0.6; Audio8.sfx('die');
   if (G.mode === 'rush') { b.lock = false; K.contribute(G.root, 'cate_defeats', 'you'); return finishRun(); }
   const ups = C.gainXp(P(), 150); P().bones += 60; dailyEv('bones', 60); P().flags.cateDown = true; K.contribute(G.root, 'cate_defeats', 'you'); saveNet();
@@ -794,7 +802,7 @@ function updatePickups(dt = 1 / 60) {
   G.puDrops = G.puDrops.filter((d) => d.t > 0);
   for (const it of G.area.pickups) { if (G.mode !== 'story') break; if (p.flags['got_' + it.key]) continue;
     if (Math.hypot(it.x * TILE - pl.x, it.y * TILE - pl.y) < 12) { p.flags['got_' + it.key] = true;
-      tutNote('pickup'); if (it.kind === 'orb') giveOrb(it.n); else if (it.kind === 'hook') { p.flags.hook = true; Audio8.sfx('level'); G.banner = { text: 'Got the ' + CH2.NAMES.item + '!', t: 3 }; toast(CH2.TALK.hookGot, 4); burst(pl.x, pl.y - 14, '#c8c8d0', 20, 70); } else { C.addItem(p, it.id); Audio8.sfx('pickup'); toast(`Found ${C.ITEMS[it.id].name}`); } saveGame(true); } }
+      tutNote('pickup'); if (it.kind === 'orb') giveOrb(it.n); else if (it.kind === 'treat') gotTreat(); else if (it.kind === 'hook') { p.flags.hook = true; Audio8.sfx('level'); G.banner = { text: 'Got the ' + CH2.NAMES.item + '!', t: 3 }; toast(CH2.TALK.hookGot, 4); burst(pl.x, pl.y - 14, '#c8c8d0', 20, 70); } else { C.addItem(p, it.id); Audio8.sfx('pickup'); toast(`Found ${C.ITEMS[it.id].name}`); } saveGame(true); } }
   if (G.mode === 'story') for (const it of Q.worldItems(p, G.area.id)) if (Math.hypot(it.x * TILE - pl.x, it.y * TILE - pl.y) < 12 && Q.collect(p, it.quest)) { Audio8.sfx('pickup'); tutNote('pickup'); G.banner = { text: `Found ${it.name}!`, t: 2 }; burst(pl.x, pl.y - 12, '#8ad8ff', 14, 60); questNote(); saveGame(true); }
   for (const d of G.drops) { d.t -= dt; if (Math.hypot(d.x - pl.x, d.y - pl.y) < 12 && G.mode === 'story') { d.t = 0; tutNote('pickup'); C.addItem(p, d.id); Audio8.sfx('pickup'); toast('Bone Biscuit!'); } }
   G.drops = G.drops.filter((d) => d.t > 0);
@@ -827,11 +835,15 @@ function startRun(mode) {
   else { G.hunt = { orbs: K.huntOrbs(G.run.week, huntSpots(W)), got: [] }; enterArea('village', 20.5, 9); G.banner = { text: `Weekly Pond Lily Hunt #${G.run.week}`, t: 3 }; }
 }
 G.startRun = startRun;
+function gotTreat() { const p = P(), n = C.treatCount(p), before = Math.floor((n - 1) / C.TREATS_PER_HEART), after = C.hearts(p); burst(pl.x, pl.y - 14, '#ff9ad8', 18, 70); spark(pl.x, pl.y - 16, true, '#ff9ad8');
+  if (after > before) { p.hp = D().maxHp; Audio8.sfx('level'); G.banner = { text: 'HEART UP!  Max HP +' + C.HEART_HP, t: 3 }; toast('4 Treat Pieces make a whole heart. Fully healed!', 4); }
+  else { Audio8.sfx('pickup'); G.banner = { text: 'Treat Piece ' + (n % C.TREATS_PER_HEART) + '/' + C.TREATS_PER_HEART, t: 2.2 }; toast('Treat Pieces: ' + n + '/' + C.TREAT_TOTAL + ' found', 3); } }
+G.gotTreat = gotTreat;
 function finishRun() {
   const r = G.run, ms = Math.round(performance.now() - r.t0), board = r.mode, n = G.net; G.posted = '';
   K.postRun(ms, r.deaths).then((p) => { if (p) G.posted = p.ok ? `Posted score ${p.score} to the prize board` : 'Prize board: ' + p.reason; }).catch((e) => { G.posted = 'Prize board: ' + e.message; });
   const row = { id: 'you', name: n.pack.tag ? `Shiba [${n.pack.tag}]` : 'Shiba (you)', timeMs: ms, deaths: r.deaths, at: Date.now() };
-  const key = board === 'rush' ? 'rush' : 'huntRuns'; n[key] ||= []; n[key].push({ ...row, period: board === 'rush' ? r.day : r.week }); if (n[key].length > 40) n[key].shift();
+  logRun({ kind: board === 'rush' ? 'rush' : 'hunt', ms, deaths: r.deaths }); const key = board === 'rush' ? 'rush' : 'huntRuns'; n[key] ||= []; n[key].push({ ...row, period: board === 'rush' ? r.day : r.week }); if (n[key].length > 40) n[key].shift();
   const ranked = K.rankRuns([...K.sampleRows(board, board === 'rush' ? r.day : r.week), ...bestMine(board)]); const mine = ranked.find((x) => x.id === 'you');
   K.addPackPoints(G.root, board === 'rush' ? 'rushClear' : 'huntFinish'); if (mine.rank <= 3) K.addPackPoints(G.root, board === 'rush' ? 'rushTop3' : 'huntTop3'); saveNet();
   setTimeout(() => { G.boss = null; const nudge = SH.nudgeAllowed(window.sessionStorage); if (nudge) SH.markNudge(window.sessionStorage, 'shown'); // cosmetics nudge: run-end only, once per session
@@ -924,7 +936,7 @@ function nextTourneyMatch() { const T = G.tour; T.pending = null; T.out = K.runB
   const place = T.out.placements.findIndex((x) => x.id === 'you'); T.place = place < 0 ? 4 : place; finishTourney(); }
 function tourneyResult(won) { const T = G.tour; if (!T?.pending) return; T.res[T.pending.key] = won ? 'you' : T.pending.opp.id; if (!won) T.lost = true; G.enemies.forEach((e) => (e.dead = true)); G.shots = [];
   toast(won ? 'Victory!' : 'Defeated...'); setTimeout(nextTourneyMatch, 900); }
-function finishTourney() { const T = G.tour, out = T.out, n = G.net; n.tourney = { week: T.week, placements: out.placements.map((p) => p.name), place: T.place }; saveNet();
+function finishTourney() { const T = G.tour, out = T.out, n = G.net; n.tourney = { week: T.week, placements: out.placements.map((p) => p.name), place: T.place }; saveNet(); logRun({ kind: 'tourney', place: T.place + 1 });
   const lbl = ['1st', '2nd', 'Top 4', 'Top 4', 'Top 8'][T.place]; Audio8.music('wish');
   openMenu({ title: 'Tournament of Paws', noBack: true, info: () => [`Your finish: ${lbl}`, ...out.rounds.map((r, i) => ['QF', 'SF', 'Final'][i] + ': ' + r.map((m) => m.w.replace('g_', '')).join(', ')), 'Ghost builds normalised to the same stat budget.'],
     items: [{ label: 'Return to story', act: () => endRun(true) }] }); }
@@ -970,7 +982,6 @@ function update(dt) {
   G.t += dt; if (G.toast && (G.toast.t -= dt) <= 0) G.toast = null; if (G.banner && (G.banner.t -= dt) <= 0) G.banner = null; G.shake = Math.max(0, G.shake - dt);
   if (pressed.mute) toast(setMuted(!SET.muted) ? 'Muted' : 'Sound on');
   if (G.t - _dayChk > 20) { _dayChk = G.t; if (DY.sydneyDate() !== G.daily.date) { G.daily = DY.load(STORE); saveDaily(); } claimDaily(); }
-  if (G.state === 'title' && G.t - _feedT > 90) refreshFeed();
   for (const k of G.sparks) k.t += dt; G.sparks = G.sparks.filter((k) => k.t < 0.2); for (const c of G.corpses) c.t += dt; G.corpses = G.corpses.filter((c) => c.t < 0.45);
   for (const r of G.rings) r.t += dt; G.rings = G.rings.filter((r) => r.t < 0.5); for (const w of G.paws) w.t -= dt; if (G.paws.length && G.paws[0].t <= 0) G.paws = G.paws.filter((w) => w.t > 0); if (G.tierFx && (G.tierFx.t += dt) > 1.4) G.tierFx = null; if (G.state === 'play') { dropPaw(); if (G.mode === 'story' && G.p && PW.ensure(G.p).look == null) G.p.powers.look = PW.collarTier(G.p); } for (const t of G.trail) t.t -= dt; G.trail = G.trail.filter((t) => t.t > 0);
   { const cap = [110, 200, 320][G.perf.q]; if (G.parts.length > cap) G.parts.splice(0, G.parts.length - cap); }
@@ -998,7 +1009,7 @@ function update(dt) {
   P().playTime += dt;
   // hit-stop: the world slows to a crawl for a few frames on solid hits (input still read). Toggle in Sound & feel.
   const hs = G.hitstop > 0 && SET.hitstop; G.hitstop = Math.max(0, G.hitstop - dt); if (hs) dt *= 0.12;
-  updatePlayer(dt); updateEnemies(dt); updateBoss(dt); updateShots(dt); updatePickups(dt);
+  const edt = assistOn() ? dt * ASSIST.slow : dt; updatePlayer(dt); updateEnemies(edt); updateBoss(edt); updateShots(edt); updatePickups(dt);
   if (G.mode === 'story' && G.area.id === 'mountain' && !P().flags.cateDown && !G.boss && pl.y < 15 * TILE) startBoss(true);
   if (G.mode === 'story' && G.area.id === 'grotto' && !P().flags.snapDown && !G.boss && !pl.hook && pl.y < 15 * TILE) startSnap();
 }
@@ -1051,6 +1062,11 @@ function panel(x, y, w, h) { R(x, y, w, h, '#1a1420'); R(x + 1, y + 1, w - 2, h 
 function paw(x, y, col) { R(x + 1, y + 2, 3, 3, col); R(x, y, 1, 1, col); R(x + 2, y - 1, 1, 1, col); R(x + 4, y, 1, 1, col); }
 // Cate telegraphs: pounce landing marker, spit wind-up ring, summon sparkles (read the fight before it hits you)
 function drawTelegraphs(ox, oy) { const b = G.boss; if (!b || b.hp <= 0 || b.st === 'intro' || b.st === 'down') return; if (b.kind === 'snap') return drawSnapTele(ox, oy);
+  const wind = b.st === 'pounce' ? 0.7 : b.st === 'spit' ? 0.5 : b.st === 'summon' ? 0.6 : 0;
+  if (wind && b.t < wind) { const k = b.t / wind, x = Math.round(b.x - ox), y = Math.round(b.y - oy) - 74 - (Math.sin(G.t * 16) > 0 ? 1 : 0), col = b.st === 'pounce' ? '#ff5f6d' : b.st === 'spit' ? '#b8a0d8' : '#e0a060'; G.cateTeleDrawn = (G.cateTeleDrawn || 0) + 1;
+    R(x - 6, y - 1, 13, 15, '#1a1420'); R(x - 5, y, 11, 13, col); R(x - 1, y + 2, 3, 6, '#fff8e8'); R(x - 1, y + 10, 3, 2, '#fff8e8');
+    ctx.globalAlpha = 0.5 * (1 - k); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, Math.round(b.y - oy) + 4, 18 + k * 10, (18 + k * 10) * 0.4, 0, 0, 6.283); ctx.stroke(); ctx.globalAlpha = 1;
+    text(b.st === 'pounce' ? 'POUNCE!' : b.st === 'spit' ? 'HAIRBALLS!' : 'KITTENS!', x, y - 10, col, 7, 'center'); }
   if (b.st === 'pounce' && b.t < 1.25 && b.tx != null) { const lock = b.t >= 0.7, k = Math.min(1, b.t / 0.7), x = Math.round(b.tx - ox), y = Math.round(b.ty - oy), r = lock ? 16 : 16 + (1 - k) * 26;
     ctx.globalAlpha = lock ? 0.35 : 0.45 + 0.3 * Math.sin(G.t * 18); ctx.fillStyle = '#ff5f6d'; ctx.beginPath(); ctx.ellipse(x, y, 16, 6, 0, 0, 6.283); ctx.fill();
     ctx.globalAlpha = 0.9; ctx.strokeStyle = '#ffd0d4'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.38, 0, 0, 6.283); ctx.stroke(); ctx.globalAlpha = 1; }
@@ -1078,7 +1094,7 @@ function drawWorld() {
   const a = G.area, amp = SET.shake && G.shake > 0 ? Math.min(3, G.shake * 14) : 0, sx = amp ? Math.round((Math.random() - 0.5) * 2 * amp) : 0, sy = amp ? Math.round((Math.random() - 0.5) * 2 * amp) : 0; // gentle: max 3 art px, toggleable
   // Camera follows the hero's ROUNDED position with an integer half-view, so hero-vs-camera rounding can never disagree.
   // Before: round(pl.x - VW/2) with odd VW rounded opposite to round(pl.x) every other frame => hero wobbled 1 art px (3-6 CSS px) while walking.
-  const cx = Math.max(0, Math.min(a.w * TILE - VW, Math.round(pl.x) - (VW >> 1))) - sx, cy = Math.max(0, Math.min(a.h * TILE - VH, Math.round(pl.y) - 12 - (VH >> 1))) - sy;
+  const cx = Math.max(0, Math.min(a.w * TILE - VW, Math.round(pl.x) - (VW >> 1))) - sx, cy = (G.boss && G.boss.kind === 'snap' && a.id === 'grotto' ? Math.max(-56, Math.min(a.h * TILE - VH, Math.max(Math.round(pl.y) + 20 - VH, Math.min(Math.round(G.boss.y) - 96, Math.round((pl.y + G.boss.y) / 2) - 12 - (VH >> 1))))) : Math.max(0, Math.min(a.h * TILE - VH, Math.round(pl.y) - 12 - (VH >> 1)))) - sy;
   const ox = a.w * TILE < VW ? -Math.floor((VW - a.w * TILE) / 2) : cx, oy = a.h * TILE < VH ? -Math.floor((VH - a.h * TILE) / 2) : cy; G.cam = { x: ox, y: oy };
   R(0, 0, VW, VH, '#1a1420');
   const x0 = Math.max(0, Math.floor(ox / TILE)), y0 = Math.max(0, Math.floor(oy / TILE)), x1 = Math.min(a.w - 1, Math.ceil((ox + VW) / TILE)), y1 = Math.min(a.h - 1, Math.ceil((oy + VH) / TILE) + 1);
@@ -1099,7 +1115,7 @@ function drawWorld() {
     if (G.mode === 'story' && G.p && !n.emo && !(Math.hypot(x - pl.x, y - pl.y) < 30 && !G.dialog)) drawQuestMark(Math.round(x - ox), Math.round(y - img.height - 4 - oy), Q.npcMarker(P(), n.id), false);
     if (Math.hypot(x - pl.x, y - pl.y) < 30 && !G.dialog) { const bob = Math.floor(G.t * 3) % 2; R(x - ox - 1, y - 38 - oy - bob, 3, 5, '#ffe066'); R(x - ox - 1, y - 32 - oy - bob, 3, 2, '#ffe066'); } } });
   if (G.mode === 'story') for (const it of a.pickups) if (!P().flags['got_' + it.key]) depth.push({ y: it.y * TILE, f: () => { const bob = Math.round(Math.sin(G.t * 4) * 2), x = it.x * TILE - ox, y = it.y * TILE - oy; shadow(it.x * TILE, it.y * TILE, 5);
-    if (it.kind === 'orb') { ctx.globalAlpha = 0.35 + Math.sin(G.t * 5) * 0.15; R(x - 9, y - 18 + bob, 18, 18, '#b6ffb0'); ctx.globalAlpha = 1; ctx.drawImage(A.orbs[it.n - 1], Math.round(x - 7), Math.round(y - 16 + bob)); } else ctx.drawImage(A.chest, Math.round(x - 8), Math.round(y - 13)); } });
+    if (it.kind === 'orb') { ctx.globalAlpha = 0.35 + Math.sin(G.t * 5) * 0.15; R(x - 9, y - 18 + bob, 18, 18, '#b6ffb0'); ctx.globalAlpha = 1; ctx.drawImage(A.orbs[it.n - 1], Math.round(x - 7), Math.round(y - 16 + bob)); } else if (it.kind === 'treat') { ctx.globalAlpha = 0.3 + Math.sin(G.t * 4) * 0.15; R(x - 8, y - 16 + bob, 16, 14, '#ff9ad8'); ctx.globalAlpha = 1; ctx.drawImage(A.treat, Math.round(x - 6), Math.round(y - 15 + bob)); if (Math.sin(G.t * 3) > 0.7) R(x + 4, y - 17 + bob, 1, 1, '#ffffff'); } else ctx.drawImage(A.chest, Math.round(x - 8), Math.round(y - 13)); } });
   if (G.mode === 'hunt') for (const o of G.hunt.orbs) if (o.area === a.id && !G.hunt.got.includes(o.id)) depth.push({ y: o.y * TILE, f: () => { const bob = Math.round(Math.sin(G.t * 4) * 2), x = o.x * TILE - ox, y = o.y * TILE - oy; ctx.globalAlpha = 0.5; R(x - 9, y - 18 + bob, 18, 18, `hsl(${(G.t * 200 + o.n * 50) % 360},100%,70%)`); ctx.globalAlpha = 1; ctx.drawImage(A.orbs[o.n - 1], Math.round(x - 7), Math.round(y - 16 + bob)); } });
   if (G.mode === 'story' && G.p) for (const it of Q.worldItems(P(), a.id)) depth.push({ y: it.y * TILE, f: () => { const bob = Math.round(Math.sin(G.t * 4) * 2), x = Math.round(it.x * TILE - ox), y = Math.round(it.y * TILE - oy); shadow(it.x * TILE, it.y * TILE, 5);
     ctx.globalAlpha = 0.3 + Math.sin(G.t * 5) * 0.12; R(x - 8, y - 16 + bob, 16, 16, '#8ad8ff'); ctx.globalAlpha = 1; ctx.drawImage(A.bone, x - 6, y - 14 + bob); if (Math.floor(G.t * 2 + it.x) % 3 === 0) R(x + 5, y - 17 + bob, 1, 1, '#ffffff'); } });
@@ -1125,7 +1141,7 @@ function drawWorld() {
   for (const s of G.shots) { const x = Math.round(s.x - ox), y = Math.round(s.y - oy); if (s.mine) { const a = Math.atan2(s.vy, s.vx); ctx.strokeStyle = s.col; ctx.lineWidth = 1; for (let k = 0; k < 3; k++) { ctx.globalAlpha = 1 - k * 0.3; ctx.beginPath(); ctx.arc(x - Math.cos(a) * k * 4, y - Math.sin(a) * k * 4, s.r + 2 - k, a - 0.9, a + 0.9); ctx.stroke(); } ctx.globalAlpha = 1; } else if (s.rock) { R(x - 3, y - 3, 6, 6, '#38342f'); R(x - 2, y - 2, 4, 4, '#a39e96'); } else if (s.bubble) { ctx.globalAlpha = 0.85; R(x - 4, y - 3, 8, 6, '#3a6a9a'); R(x - 3, y - 4, 6, 8, '#3a6a9a'); R(x - 3, y - 2, 6, 4, '#bfe8ff'); R(x - 2, y - 3, 4, 6, '#bfe8ff'); R(x - 2, y - 2, 2, 2, '#ffffff'); ctx.globalAlpha = 1; } else { R(x - 4, y - 3, 8, 6, '#7a1f4f'); R(x - 3, y - 4, 6, 8, '#7a1f4f'); R(x - 3, y - 2, 6, 4, s.col); R(x - 2, y - 2, 2, 2, '#fff'); } }
   for (const p of G.parts) { ctx.globalAlpha = Math.min(1, p.life * 3); R(p.x - ox, p.y - oy, p.s, p.s, p.col); } ctx.globalAlpha = 1;
   for (const k of G.sparks) { const q = k.t / 0.2, L = Math.round((k.big ? 8 : 5) * (0.5 + q)), x = Math.round(k.x - ox), y = Math.round(k.y - oy); ctx.globalAlpha = 1 - q;
-    R(x - L, y, L * 2 + 1, 1, '#fff6c0'); R(x, y - L, 1, L * 2 + 1, '#fff6c0'); const dL = L >> 1; for (let i = 1; i <= dL; i++) { R(x - i, y - i, 1, 1, '#ffb13d'); R(x + i, y - i, 1, 1, '#ffb13d'); R(x - i, y + i, 1, 1, '#ffb13d'); R(x + i, y + i, 1, 1, '#ffb13d'); } if (q < 0.4) R(x - 1, y - 1, 3, 3, '#ffffff'); }
+    R(x - L, y, L * 2 + 1, 1, '#fff6c0'); R(x, y - L, 1, L * 2 + 1, '#fff6c0'); const dL = L >> 1; for (let i = 1; i <= dL; i++) { R(x - i, y - i, 1, 1, '#ffb13d'); R(x + i, y - i, 1, 1, '#ffb13d'); R(x - i, y + i, 1, 1, '#ffb13d'); R(x + i, y + i, 1, 1, '#ffb13d'); } if (q < 0.4) R(x - 1, y - 1, 3, 3, '#ffffff'); if (k.sh) for (const an of k.sh) { const d = (k.big ? 14 : 9) * q + 3; R(Math.round(x + Math.cos(an) * d), Math.round(y + Math.sin(an) * d * 0.8), k.big ? 2 : 1, k.big ? 2 : 1, k.col || '#ffe066'); } }
   ctx.globalAlpha = 1;
   for (const r of G.rings) if (!r.ground) { const k = r.t / 0.5, cols = MOVE_COL[r.tier || 1], n = 2 + (r.tier || 1); ctx.lineWidth = 1; for (let i = 0; i < n; i++) { const kk = Math.max(0, k - i * 0.1); if (!kk) continue; ctx.strokeStyle = cols[i % cols.length]; ctx.globalAlpha = 0.8 * (1 - kk); ctx.beginPath(); ctx.ellipse(Math.round(r.x - ox), Math.round(r.y - oy), 8 + kk * r.r, (8 + kk * r.r) * 0.6, 0, 0, 6.283); ctx.stroke(); } ctx.globalAlpha = 1; }
   { const nf = night(), outdoor = a.id === 'village' || a.id === 'forest' || a.id === 'marsh', tint = Math.max(a.dark ? 0.22 : 0, nf * 0.42, fireflyBoost() && outdoor ? 0.12 : 0); if (tint > 0.01) { ctx.globalAlpha = tint; ctx.fillStyle = '#140c3a'; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; } }
@@ -1276,9 +1292,9 @@ function drawTitleCards() { const d = G.daily, c = DY.current(d), cos = K.COSMET
   panel(x, y, w, h); paw(x + 6, y + 6, '#d8a050'); text('Daily: ' + c.name, x + 14, y + 5, '#ffe066', 7); text(c.desc, x + 6, y + 15, '#fff8e8', 7);
   R(x + 6, y + 25, w - 44, 5, '#1a1420'); R(x + 7, y + 26, Math.round((w - 46) * pr / c.goal), 3, d.done ? '#9effa0' : '#ffb13d'); text(d.done ? 'done' : `${pr}/${c.goal}`, x + w - 6, y + 24, d.done ? '#9effa0' : '#fff8e8', 7, 'right');
   text(`+${c.bones} bones + new ${kind}`, x + 6, y + 34, '#9effa0', 7); R(x + 4, y + 44, w - 8, 1, '#4a4068');
-  const rows = f?.status === 'ok' && f.rows.length ? f.rows : null, i = rows ? Math.floor(G.t / 3) % rows.length : 0;
-  text('Recent runs', x + 6, y + 47, '#cfc6e6', 7); if (rows) text(`${i + 1}/${rows.length}`, x + w - 6, y + 47, '#8a84a0', 7, 'right');
-  text(rows ? `#${rows[i].rank} ${rows[i].wallet} ${rows[i].score}` : !f || f.status === 'loading' ? 'Loading...' : f.status === 'error' ? 'Unavailable right now' : FD.EMPTY, x + 6, y + 57, rows ? '#fff8e8' : '#e8c8e8', 7); }
+  const rows = RN.lines(G.localRuns), i = rows.length ? Math.floor(G.t / 3) % rows.length : 0; G.titleRuns = rows; // this device only: no network, wallets or prizes
+  text('Recent runs (local)', x + 6, y + 47, '#cfc6e6', 7); if (rows.length) text(`${i + 1}/${rows.length}`, x + w - 6, y + 47, '#8a84a0', 7, 'right');
+  text(rows.length ? rows[i] : 'No runs yet. Beat a boss or try Boss Rush!', x + 6, y + 57, rows.length ? '#fff8e8' : '#e8c8e8', 7); }
 function drawTitle() {
   const g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#1c1440'); g.addColorStop(0.6, '#6a2c70'); g.addColorStop(1, '#f08a5d'); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
   for (const [sx, sy, s] of stars) if ((G.t * 2 + sx * 10) % 3 > 0.4) R(sx * VW, sy * VH * 0.6, s ? 1 : 2, s ? 1 : 2, '#fff8e8');
@@ -1339,5 +1355,6 @@ setInterval(() => { if (powBtn) { const eq = G.mode === 'story' && G.p ? G.p.pow
 G.inputState = () => ({ sx: stick.x, sy: stick.y, held: { ...held }, kbHeld: { ...kbHeld } }); G.TU = TU; G.TC = TC; G.startTutorial = startTutorial; G.endTutorial = endTutorial; G.resetTouch = () => resetTouch(); G.GD = GD; G.showGuideTip = showGuideTip; G.dismissGuide = dismissGuide; G.queueGuide = queueGuide; G.syncGuideBadge = syncGuideBadge; G.maybeGuideUpgrades = maybeGuideUpgrades; G.onUpgradeAvailable = onUpgradeAvailable;
 G.Q = Q; G.questLog = questLog; G.questMap = questMap; G.questTick = questTick; G.questNote = questNote; G.questOn = questOn; G.PAD = PAD; G.GP = GP; G.die = die; G.spawnEnemyAt = spawnEnemy; G.newGame = newGame; G.toTitle = toTitle; G.pauseMenu = pauseMenu; G.dailyMenu = dailyMenu; G.powersMenu = powersMenu; G.movesMenu = movesMenu; G.puUpMenu = puUpMenu; G.lookImg = lookImg; G.D = D;
 G.enterArea = enterArea; G.stepCut = updateCut; G.startTourney = startTourney; G.tourneyResult = tourneyResult; G.startTransform = startTransform; G.STAGES = STAGES; G.heroFrame = heroFrame; G.startBoss = startBoss; G.saveGame = saveGame; G.giveOrb = giveOrb; G.LILY_COUNT = C.LILY_COUNT; G.GAME_TITLE = GAME_TITLE;
+G.settingsMenu = settingsMenu; G.hurtPlayer = hurtPlayer; G.hitEnemy = hitEnemy; G.logRun = logRun; G.Audio8 = Audio8;
 // 🏠 Back to Inu Verse hooks (kibble-pay mountHome): confirm mid-match, save first.
 globalThis.__inuHome = { busy: () => G.state !== 'title' ? 'Go back to Inu Verse? Your story is saved first.' : false, save: () => { try { saveGame(true); } catch {} } };

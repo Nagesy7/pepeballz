@@ -6,6 +6,12 @@ const masterLevel = () => (muted ? 0 : volume * 0.7);
 const NI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const hz = (n) => { const m = /^([A-G])(#?)(\d)$/.exec(n || ''); return m ? 440 * 2 ** ((NI[m[1]] + (m[2] ? 1 : 0) + (m[3] - 4) * 12 - 9) / 12) : 0; };
 const S = (s) => s.trim().split(/\s+/);
+// Procedural boss themes (original): a seeded walk over a scale builds a short looping lead + bass. Same seed = same theme every time.
+function genTheme(seed, root, steps, bpm, drums) { let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const note = (semi, oct) => { const n = ((semi % 12) + 12) % 12, o = oct + Math.floor(semi / 12); return NAMES[n] + o; }; const lead = [], bass = []; let i = 3;
+  for (let k = 0; k < 64; k++) { if (k % 16 === 15 || (r() < 0.18 && k % 4)) { lead.push('-'); continue; } i = Math.max(0, Math.min(steps.length * 2 - 1, i + [-2, -1, -1, 1, 1, 2, 0][(r() * 7) | 0])); lead.push(note(root + steps[i % steps.length] + (i >= steps.length ? 12 : 0), 4)); }
+  const prog = [0, steps[3] || 5, steps[4] || 7, steps[2] || 3]; for (let k = 0; k < 32; k++) bass.push(k % 2 ? '-' : note(root + prog[Math.floor(k / 8) % 4], 2));
+  return { bpm, d: drums, lead, bass }; }
 const TRACKS = {
   title: { bpm: 112, d: 'k.h.s.h.k.h.s.hh', lead: S('E5 - G5 A5 - G5 E5 D5 C5 - D5 E5 G5 - - - A5 - G5 E5 - D5 C5 D5 E5 - - - - - - - E5 - G5 A5 - C6 B5 A5 G5 - A5 G5 E5 - D5 - C5 D5 E5 G5 - E5 D5 - C5 - - - - - - -'),
     bass: S('C3 - C3 - G2 - G2 - A2 - A2 - E2 - E2 - F2 - F2 - C3 - C3 - G2 - G2 - G2 - B2 - C3 - C3 - G2 - G2 - A2 - A2 - E2 - E2 - F2 - F2 - G2 - G2 - C3 - G2 - C3 - - -') },
@@ -21,6 +27,8 @@ const TRACKS = {
     bass: S('D2 - A2 - D2 - A2 - C2 - G2 - C2 - G2 - A#1 - F2 - A#1 - F2 - A1 - E2 - A1 - C#2 - D2 - A2 - D2 - A2 - G2 - D2 - G2 - D2 - A1 - E2 - A1 - E2 - D2 - A2 - D2 - - -') },
   grotto: { bpm: 76, d: 'k.......h...s...', lead: S('E4 - - G4 - - B4 - A4 - - - G4 - - - E4 - - G4 - - C5 - B4 - - - - - - - E4 - - G4 - - B4 - D5 - C5 - B4 - A4 - G4 - - - F#4 - - - E4 - - - - - - -'),
     bass: S('E2 - - - E2 - - - C2 - - - C2 - - - A1 - - - A1 - - - B1 - - - B1 - - -') },
+  cate: genTheme(4242, 4, [0, 2, 3, 5, 7, 8, 11], 152, 'kshskshskhshksss'), // Cate: E harmonic minor, quick and prowling
+  snap: genTheme(7777, 2, [0, 3, 5, 6, 7, 10], 112, 'k..sk.s.k..sk.ss'), // Grumblesnap: D blues, slow and heavy
   wish: { bpm: 80, d: '................', lead: S('C5 E5 G5 C6 B5 G5 E5 G5 A5 - F5 - C5 - - - D5 F5 A5 D6 C6 A5 F5 A5 G5 - E5 - G5 - - -'),
     bass: S('C3 - - - G2 - - - F2 - - - C3 - - - D3 - - - A2 - - - G2 - - - C3 - - -') },
 };
@@ -126,7 +134,7 @@ export const Audio8 = {
   setVolume(v) { volume = Math.max(0, Math.min(1, Number(v) || 0)); if (master) master.gain.value = masterLevel(); return volume; },
   setAmbience(on) { ambOn = !!on; if (amb) amb.gain.setTargetAtTime(ambOn ? 1 : 0, ctx.currentTime, 0.2); return ambOn; },
   ambient(name, night) { ambNight = !!night; if (name !== ambArea) setAmbArea(name); },
-  get muted() { return muted; }, get volume() { return volume; }, get ambience() { return ambOn; }, get ambArea() { return ambArea; }, get ambientRunning() { return !!amb && !!ctx && ctx.state === 'running'; },
+  get muted() { return muted; }, get track() { return cur; }, get volume() { return volume; }, get ambience() { return ambOn; }, get ambArea() { return ambArea; }, get ambientRunning() { return !!amb && !!ctx && ctx.state === 'running'; },
   get level() { return master ? master.gain.value : null; },
   get current() { return cur; }, get running() { return !!ctx && ctx.state === 'running'; },
 };

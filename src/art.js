@@ -147,6 +147,10 @@ function snapper(pose) { const [c, g] = mk(72, 54); const O = '#1e2a16', R = (x,
   else { R(31, sy + 9, 3, 2, '#ff5f6d'); R(38, sy + 9, 3, 2, '#ff5f6d'); }
   return c; }
 export function buildArt() {
+  // Treat Piece: heart-shaped biscuit (tan crust, pink jam centre)
+  const [treat, tg] = mk(12, 11); blob(tg, 3.5, 3.5, 3.2, 3.2, '#e8b870', '#c08a48', '#fff0c8', '#4a2a14'); blob(tg, 8.5, 3.5, 3.2, 3.2, '#e8b870', '#c08a48', '#fff0c8', '#4a2a14');
+  for (let y = 4; y < 11; y++) { const w = Math.max(0, 6 - (y - 4)); tg.fillStyle = '#4a2a14'; tg.fillRect(6 - w - 1, y, w * 2 + 2, 1); tg.fillStyle = '#e8b870'; tg.fillRect(6 - w, y, w * 2, 1); } tg.fillStyle = '#ff7aa8'; tg.fillRect(4, 4, 4, 2); tg.fillRect(5, 6, 2, 1);
+
   return { tiles, SOLID, TALL, tall, cate: [cate(0, 0), cate(1, 0), cate(0, 1), cate(-1, 1)], kitten: [kitten(0), kitten(1)], boar: [boar(0), boar(1)], golem: [golem(0), golem(1)], crab: [0, 1].map((f) => crab(f, '#3fa0a0', '#2a7878', '#7ad0c8', '#ff7a5a')), bubbler: [0, 1].map((f) => crab(f, '#7a6ad0', '#544aa0', '#a89cf0', '#8ad8ff', 1)), snap: [0, 1, 2, 3, 4, 5].map(snapper),
-    toad: [toad(0), toad(1)], orbs: [1, 2, 3, 4, 5].map(orb), bone, chest, humans: humans() };
+    toad: [toad(0), toad(1)], treat, orbs: [1, 2, 3, 4, 5].map(orb), bone, chest, humans: humans() };
 }

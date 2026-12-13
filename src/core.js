@@ -19,11 +19,15 @@ export function newPlayer() {
     inventory: { bone: 3, tea: 1 }, bones: 0, orbs: [], wishes: 0, deaths: 0, playTime: 0,
     area: 'village', x: 20 * 16 + 8, y: 18 * 16, flags: {}, quests: normQuests(), cosmetics: { owned: [], aura: 'gold', beam: 'cyan', outfit: 'hoodie', title: '' } };
 }
+// Treat Pieces (story pickups, saved as flags got_treat_*): every 4 pieces = +1 heart (+20 max HP). Old saves simply have 0.
+export const TREAT_TOTAL = 8, TREATS_PER_HEART = 4, HEART_HP = 20;
+export const treatCount = (p) => Object.keys(p?.flags || {}).filter((k) => k.startsWith('got_treat_') && p.flags[k]).length;
+export const hearts = (p) => Math.floor(treatCount(p) / TREATS_PER_HEART);
 export function derived(p) {
   const s = { ...p.stats };
   for (const k in p.inventory) { const it = ITEMS[k]; if (it?.passive && p.inventory[k] > 0) for (const q in it.passive) s[q] += it.passive[q]; }
   for (const L of LILIES) if (p.orbs?.includes(L.id)) for (const q in L.passive) s[q] += L.passive[q]; // each Pond Lily is a permanent buff
-  return { str: s.str, def: s.def, maxHp: 60 + s.vit * 12 + p.level * 4, maxEnergy: 60 + s.enr * 8 };
+  return { str: s.str, def: s.def, maxHp: 60 + s.vit * 12 + p.level * 4 + hearts(p) * HEART_HP, maxEnergy: 60 + s.enr * 8 };
 }
 export function init(p) { const d = derived(p); p.hp = d.maxHp; p.energy = d.maxEnergy; return p; }
 // Unleash stages (internal 'ascend'): 0 base, 1 Moon Howl, 2 Tide Howl, 3 Wild Howl. Higher = more power, faster drain.
@@ -84,7 +88,7 @@ export function restorePond(p) {
 }
 // Old saves: drop legacy orb6/orb7, map the old 'wished' flag to pondRestored.
 export function migrate(p) {
-  p.orbs = (p.orbs || []).filter((id) => lily(id)); if (p.flags?.wished) p.flags.pondRestored = true; p.quests = normQuests(p.quests); return guardSave(p);
+  p.flags = p.flags && typeof p.flags === 'object' ? p.flags : {}; p.orbs = (p.orbs || []).filter((id) => lily(id)); if (p.flags?.wished) p.flags.pondRestored = true; p.quests = normQuests(p.quests); return guardSave(p);
 }
 export const serialize = (p, extra = {}) => JSON.stringify({ v: 1, t: Date.now(), p, ...extra });
 export function deserialize(str) {

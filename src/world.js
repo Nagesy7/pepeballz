@@ -28,7 +28,7 @@ function village() {
   a.npcs.push({ id: 'pup', coat: 'tan', eq: { hat: 'cap_red' }, x: 9, y: 12, face: 'down', name: 'Pip' });
   a.npcs.push({ id: 'rin', coat: 'cream', eq: { top: 'jacket_black', bottom: 'jeans_ripped', feet: 'sneakers_red', eyes: 'gold_shades' }, x: 23, y: 24, face: 'down', name: 'Rin (inventor pup)' });
   a.npcs.push({ id: 'tomo', coat: 'dark', eq: { top: 'suit_navy', bottom: 'slacks_navy', feet: 'loafers', neck: 'tie_red' }, x: 11, y: 24.5, face: 'down', name: 'Old Tomo' });
-  a.pickups.push({ key: 'orb2', kind: 'orb', n: 2, x: 35, y: 26 }, { key: 'v_bone1', kind: 'item', id: 'bone', x: 3, y: 3 });
+  a.pickups.push({ key: 'treat_v1', kind: 'treat', x: 36, y: 3 }, { key: 'treat_v2', kind: 'treat', x: 3, y: 27 }, { key: 'orb2', kind: 'orb', n: 2, x: 35, y: 26 }, { key: 'v_bone1', kind: 'item', id: 'bone', x: 3, y: 3 });
   return a;
 }
 function forest() {
@@ -45,7 +45,7 @@ function forest() {
   a.exits.push({ x: 0, y: 13, w: 1, h: 4, to: 'village', tx: 37, ty: 15 }, { x: 23, y: 0, w: 4, h: 1, to: 'mountain', tx: 20, ty: 41.5 });
   a.npcs.push({ id: 'shiro', coat: 'golden', eq: { top: 'hoodie_maroon', bottom: 'chinos', feet: 'sneakers_red', eyes: 'shades' }, x: 22, y: 12.5, face: 'down', name: 'Scout Shiro' });
   a.spawns.push(['kitten', 12, 15], ['kitten', 20, 14], ['kitten', 25, 8], ['boar', 11, 25], ['kitten', 14, 27], ['boar', 40, 8], ['kitten', 38, 10], ['boar', 42, 25], ['kitten', 44, 27], ['kitten', 30, 24]);
-  a.pickups.push({ key: 'orb3', kind: 'orb', n: 3, x: 11, y: 27 }, { key: 'orb4', kind: 'orb', n: 4, x: 44, y: 26 }, { key: 'f_jerky', kind: 'item', id: 'jerky', x: 41, y: 7 }, { key: 'f_tea', kind: 'item', id: 'tea', x: 10, y: 5 });
+  a.pickups.push({ key: 'treat_f1', kind: 'treat', x: 12, y: 8 }, { key: 'orb3', kind: 'orb', n: 3, x: 11, y: 27 }, { key: 'orb4', kind: 'orb', n: 4, x: 44, y: 26 }, { key: 'f_jerky', kind: 'item', id: 'jerky', x: 41, y: 7 }, { key: 'f_tea', kind: 'item', id: 'tea', x: 10, y: 5 });
   return a;
 }
 function mountain() {
@@ -59,7 +59,7 @@ function mountain() {
   a.exits.push({ x: 18, y: 43, w: 4, h: 1, to: 'forest', tx: 24.5, ty: 2.5 });
   a.npcs.push({ id: 'aki', coat: 'red', eq: { hat: 'cap_red', top: 'hoodie_maroon', bottom: 'chinos', feet: 'sneakers_red' }, x: 17, y: 39, face: 'down', name: 'Ranger Aki' });
   a.spawns.push(['golem', 10, 33], ['kitten', 12, 36], ['golem', 28, 26], ['kitten', 22, 28], ['kitten', 30, 24], ['golem', 20, 20], ['kitten', 6, 30]);
-  a.pickups.push({ key: 'm_jerky', kind: 'item', id: 'jerky', x: 34, y: 20 });
+  a.pickups.push({ key: 'm_jerky', kind: 'item', id: 'jerky', x: 34, y: 20 }, { key: 'treat_m1', kind: 'treat', x: 9, y: 32 }, { key: 'treat_m2', kind: 'treat', x: 33, y: 10 });
   a.boss = { x: 20, y: 7 };
   return a;
 }
@@ -77,7 +77,7 @@ function marsh() {
   a.exits.push({ x: 43, y: 13, w: 1, h: 4, to: 'village', tx: 3, ty: 15 }, { x: 20, y: 2, w: 2, h: 1.9, to: 'grotto', tx: 18, ty: 36.5 });
   a.npcs.push({ id: 'juni', coat: 'tan', eq: { top: 'jacket_black', bottom: 'chinos', feet: 'loafers', eyes: 'shades' }, x: 24, y: 17.5, face: 'down', name: 'Reed Warden Juni' });
   a.spawns.push(['crab', 30, 13], ['crab', 14, 15], ['crab', 10, 22], ['crab', 34, 17], ['bubbler', 36, 12], ['bubbler', 16, 26], ['crab', 25, 28], ['bubbler', 8, 17]);
-  a.pickups.push({ key: 'm_island', kind: 'item', id: 'jerky', x: 11, y: 7 });
+  a.pickups.push({ key: 'm_island', kind: 'item', id: 'jerky', x: 11, y: 7 }, { key: 'treat_r1', kind: 'treat', x: 12, y: 8 }, { key: 'treat_r2', kind: 'treat', x: 40, y: 26 });
   return a;
 }
 // Lilyroot Grotto: entry chamber (Cattail Hook) -> pool -> crab chamber -> pool -> Grumblesnap's arena
@@ -88,7 +88,7 @@ function grotto() {
   a.set(18, 13, 'Y'); a.set(17, 19, 'Y'); a.set(18, 25, 'Y'); a.set(17, 31, 'Y');
   a.exits.push({ x: 17, y: 39, w: 2, h: 1, to: 'marsh', tx: 20.5, ty: 5.5 });
   a.spawns.push(['crab', 11, 21], ['crab', 24, 22], ['crab', 14, 24], ['bubbler', 22, 20], ['bubbler', 11, 19]);
-  a.pickups.push({ key: 'g_hook', kind: 'hook', x: 14, y: 33 });
+  a.pickups.push({ key: 'g_hook', kind: 'hook', x: 14, y: 33 }, { key: 'treat_g1', kind: 'treat', x: 26, y: 24 });
   a.boss = { x: 18, y: 7 }; a.dark = true;
   return a;
 }

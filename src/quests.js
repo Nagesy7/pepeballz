@@ -1,7 +1,7 @@
 // Quest log + map markers for the story (pure module, no DOM, so node tests can import it).
 // Story mode only: the game never calls any of this in Hunt, Boss Rush or Tourney. Rewards are in-game only (Bones, or a free earned title);
 // nothing here costs or pays $KIBBLE, nothing is random, and nothing touches prize boards or the economy beyond small one-time Bones.
-import { LILIES, LILY_COUNT, normQuests } from './core.js';
+import { LILIES, LILY_COUNT, normQuests, treatCount, hearts, TREAT_TOTAL } from './core.js';
 import { ch2Open, allCopy as ch2Copy } from './chapter2.js';
 
 export const AREA_NAMES = { village: 'Pawpaw Village', forest: 'Whisker Woods', mountain: 'Fang Peak', marsh: 'Reedwater Marsh', grotto: 'Lilyroot Grotto' };
@@ -125,10 +125,11 @@ export function logLines(p) {
   const n = lilyCount(p), steps = mainSteps(p), cur = steps.find((s) => !s.done), out = [(mainComplete(p) ? 'Chapter 1 CLEAR! Restore the Pond' : 'Chapter 1: Restore the Pond') + '   Lilies ' + n + '/' + LILY_COUNT];
   if (ch2Open(p)) { const s2 = mainSteps2(p), c2 = s2.find((s) => !s.done); out.push(c2 ? 'Chapter 2: Reedwater Marsh' : 'Chapter 2 CLEAR! Reedwater Marsh'); for (const s of s2) out.push((s.done ? '[x] ' : s === c2 ? '[>] ' : '[ ] ') + s.label); }
   else for (const s of steps) out.push((s.done ? '[x] ' : s === cur ? '[>] ' : '[ ] ') + s.label);
+  out.push('Treat Pieces ' + treatCount(p) + '/' + TREAT_TOTAL + ' (4 = +1 heart, hearts +' + hearts(p) + ')');
   out.push('Side quests from the village folk:');
   return out;
 }
-export function infoColor(line) { return line.startsWith('[x]') ? '#9effa0' : line.startsWith('[>]') ? '#ffe066' : line.startsWith('Chapter') ? '#f6e7c8' : line.startsWith('Side') ? '#8ad8ff' : null; }
+export function infoColor(line) { return line.startsWith('Treat') ? '#ff9ad8' : line.startsWith('[x]') ? '#9effa0' : line.startsWith('[>]') ? '#ffe066' : line.startsWith('Chapter') ? '#f6e7c8' : line.startsWith('Side') ? '#8ad8ff' : null; }
 export function trackerLines(p) {
   const out = [], o = mainObjective(p);
   out.push(o ? 'Quest: ' + o.short + (mainComplete(p) ? ' (Ch 2)' : ' (' + lilyCount(p) + '/' + LILY_COUNT + ')') : ch2Open(p) ? 'Chapter 2 clear! More of the trail soon' : 'Chapter 1 clear! Side quests are in the Quest Log');
