@@ -28,12 +28,12 @@ export const MAIN = [
 // Chapter 2 "Reedwater Marsh": only shown / tracked once Chapter 1 is finished (Cate beaten + pond restored)
 const fl = (k) => (p) => !!p.flags?.[k];
 export const MAIN2 = [
-  { id: 'gate', short: 'Go west to Reedwater Marsh', label: 'Go through the reed gate west of the village', area: 'village', x: 1.5, y: 14.5, done: fl('ch2Visited') },
+  { id: 'gate', short: 'Go west to Reedwater Marsh', label: 'Go through the reed gate, west road', area: 'village', x: 1.5, y: 14.5, done: fl('ch2Visited') },
   { id: 'juni', short: 'Talk to Reed Warden Juni', label: 'Talk to Reed Warden Juni in the marsh', area: 'marsh', x: 24, y: 17.5, done: fl('metJuni') },
-  { id: 'grotto', short: 'Find Lilyroot Grotto', label: 'Find Lilyroot Grotto up the north boardwalk', area: 'marsh', x: 21, y: 3, done: fl('grottoFound') },
+  { id: 'grotto', short: 'Find Lilyroot Grotto', label: 'Find Lilyroot Grotto, north boardwalk', area: 'marsh', x: 21, y: 3, done: fl('grottoFound') },
   { id: 'hook', short: 'Find the Cattail Hook', label: 'Find the Cattail Hook in the first chamber', area: 'grotto', x: 14, y: 33, done: fl('hook') },
   { id: 'snap', short: 'Calm Grumblesnap', label: 'Calm Grumblesnap past the deep pools', area: 'grotto', x: 18, y: 7, done: fl('snapDown') },
-  { id: 'report', short: 'Tell Juni the grotto is calm', label: 'Tell Reed Warden Juni the grotto is calm', area: 'marsh', x: 24, y: 17.5, done: fl('ch2Clear') },
+  { id: 'report', short: 'Tell Juni the grotto is calm', label: 'Tell Juni the grotto is calm', area: 'marsh', x: 24, y: 17.5, done: fl('ch2Clear') },
 ];
 export function mainSteps2(p) { const q = ensure(p); return MAIN2.map((s) => ({ id: s.id, short: s.short, label: s.label, area: s.area, x: s.x, y: s.y, done: !!q.main.done['c2_' + s.id] || !!s.done(p) })); }
 export const ch2Complete = (p) => ch2Open(p) && mainSteps2(p).every((s) => s.done);

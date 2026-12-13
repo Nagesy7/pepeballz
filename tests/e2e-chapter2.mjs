@@ -55,8 +55,9 @@ for (const [t, vp, opt] of [['desktop', { width: 1280, height: 800 }, {}], ['pho
   await p.waitForTimeout(260); await p.screenshot({ path: OUT + t + '-02-cattail-hook-in-use.png' }); await p.waitForTimeout(700); s = await st();
   check(t + ': the Cattail Hook zips you across the first pool', s.y < 27.2 && s.y > 25.5, s.y.toFixed(2));
   // crab chamber: fight a Reedclaw with real attacks
-  await E(() => { const g = window.__pb; g.enemies.length = 0; const e = g.spawnEnemy('crab', g.pl.x, g.pl.y - 18); e.cd = 9; g.pl.dir = 1; }); await p.waitForTimeout(100);
+  await E(() => { const g = window.__pb; g.enemies.length = 0; const e = g.spawnEnemy('crab', g.pl.x + 28, g.pl.y - 6); e.cd = 9; e.st = 'tele'; e.tt = 9; const f = g.spawnEnemy('bubbler', g.pl.x - 40, g.pl.y - 20); f.cd = 9; f.st = 'tele'; f.tt = 9; g.pl.dir = 3; }); await p.waitForTimeout(150);
   await p.screenshot({ path: OUT + t + '-03-reedclaw-fight.png' });
+  await E(() => { const g = window.__pb; g.enemies.length = 0; const e = g.spawnEnemy('crab', g.pl.x, g.pl.y - 18); e.cd = 9; g.pl.dir = 1; });
   let n0 = await E(() => window.__pb.enemies.length); for (let i = 0; i < 24 && (await E(() => window.__pb.enemies.length)) >= n0 && n0 > 0; i++) { await E(() => { const g = window.__pb, e = g.enemies[0]; if (e) { e.x = g.pl.x; e.y = g.pl.y - 16; e.cd = 9; e.st = 'chase'; } g.p.hp = 999; }); await key('KeyJ', 40); await p.waitForTimeout(120); }
   check(t + ': a Reedclaw Scuttler can be beaten with real attacks', n0 > 0 && (await E(() => window.__pb.enemies.length)) < n0);
   // Bubbleclaw telegraph: puff (tele) comes before its bubbles
