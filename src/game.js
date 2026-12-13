@@ -1059,12 +1059,33 @@ function drawDialog() {
   if (d.ch >= line.length && Math.floor(G.t * 3) % 2) R(x + w - 12, y + h - 10, 5, 3, '#ffe066');
   if (padOn()) richText('{a} next', x + w - 18, y + h - 11, '#cfc6e6', 'right');
 }
+// height (game px) of the gold Vault link band at the top of the screen, 0 when it is hidden
+function vaultBand() { const a = document.getElementById('vaultLink'); if (!a || getComputedStyle(a).display === 'none') return 0; const r = a.getBoundingClientRect(), c = cv.getBoundingClientRect(); return Math.ceil((r.bottom - c.top) * DPR / SCALE) + 2; }
+function menuScrollBy(dy) { const m = G.menu; if (!m || !m.maxScroll) return false; m.scroll = Math.max(0, Math.min(m.maxScroll, (m.scroll || 0) + dy)); return true; }
+G.menuScrollBy = menuScrollBy;
 function drawMenu() {
   const m = G.menu, items = m._items || (typeof m.items === 'function' ? m.items() : m.items); const info = m.info ? m.info().filter(Boolean).flatMap((l) => wrap(l, Math.min(VW - 12, 330) - 20)) : [];
   if (m.titleScreen) { const w = 130, x = Math.floor((VW - w) / 2), y = Math.min(VH - 60, G.titleMenuY || Math.floor(VH * 0.62)); items.forEach((it, i) => { const sel = i === m.sel; text((sel ? '> ' : '  ') + it.label, x + 10, y + i * 13, sel ? '#ffe066' : '#fff', 9); }); if (padOn()) richText('{a} select  {st} start', VW / 2, y + items.length * 13 + 1, '#e8e0ff', 'center'); return; }
   const nh = m.nudge ? 6 + 10 * (G.nudgeLines || 3) : 0; // room for the DOM nudge copy (#shopNudge), between the info lines and the buttons
-  const w = Math.min(VW - 12, 330), lineH = 12, h = 22 + info.length * 10 + nh + items.length * lineH + (items[m.sel]?.sub ? 20 : 6), x = Math.floor((VW - w) / 2), y = Math.max(4, Math.floor((VH - h) / 2));
-  ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, VW, VH); panel(x, y, w, h); text(m.title, x + 10, y + 7, '#ffe066', 9);
+  const w = Math.min(VW - 12, 330), lineH = 12, x = Math.floor((VW - w) / 2);
+  const subLines = items[m.sel]?.sub ? wrap(items[m.sel].sub, w - 20, 7).slice(0, 2) : [];
+  const subH = subLines.length ? 7 + subLines.length * 9 : 6; // the wrapped sub (e.g. the shop's "incl. 2%" line) must fit inside the box
+  const contentH = 22 + info.length * 10 + nh + items.length * lineH + subH;
+  // Shop screens: keep clear of the gold Vault link at the top and the bottom edge; scroll the contents if they still do not fit.
+  const shop = m.title === 'Cosmetic Shop', topMin = shop ? 4 + vaultBand() : 4, botMax = VH - (shop ? 4 : 0);
+  const h = Math.min(contentH, botMax - topMin), y = Math.max(topMin, Math.min(Math.floor((VH - h) / 2), botMax - h));
+  const maxScroll = Math.max(0, contentH - h); m.maxScroll = maxScroll;
+  if (maxScroll) { // keep the selected row (and its sub) in view when the selection moves
+    if (m.scrollSel !== m.sel) { m.scrollSel = m.sel; const iy0 = 22 + info.length * 10 + nh, top = iy0 + m.sel * lineH - 2, bot = iy0 + items.length * lineH + subH;
+      let sc = m.scroll || 0; if (top < sc) sc = top; if (bot > sc + h && m.sel === items.length - 1) sc = bot - h; else if (top + lineH + 2 > sc + h) sc = top + lineH + 2 - h; m.scroll = sc; }
+    m.scroll = Math.max(0, Math.min(maxScroll, m.scroll || 0));
+  } else m.scroll = 0;
+  const scroll = m.scroll || 0; G.menuBox = { x, y, w, h, scroll, maxScroll, contentH, title: m.title };
+  G.menuBox.subLines = subLines.length; G.menuBox.subBottom = y - scroll + 22 + info.length * 10 + nh + items.length * lineH + 3 + subLines.length * 9; // game px: bottom of the last sub line
+  ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, VW, VH); panel(x, y, w, h);
+  if (maxScroll) { ctx.save(); ctx.beginPath(); ctx.rect(x + 2, y + 2, w - 4, h - 4); ctx.clip(); }
+  ctx.save(); ctx.translate(0, -scroll);
+  text(m.title, x + 10, y + 7, '#ffe066', 9);
   if (G.shiba && /Pond Network|clear!|complete!/.test(m.title)) { G.shibaC ||= G.shiba.canvas(1); const c = G.shibaC; ctx.drawImage(c, x + w - c.width - 6, y + 4); text(G.shiba.profile.name, x + w - 6 - c.width / 2, y + 8 + c.height, '#ffe066', 6, 'center'); } // your Inu Verse Shiba (shared profile)
   info.forEach((l, i) => text(l, x + 10, y + 20 + i * 10, /^(DEMO|KIBBLE launching|LIVE)/.test(l) ? '#ff9ac8' : '#cfc6e6', 7));
   const dom = G._dom = { rows: [], nudge: nh ? { gx: x + 10, gy: y + 20 + info.length * 10 + 2, gw: w - 20, gh: nh - 4 } : null };
@@ -1072,7 +1093,9 @@ function drawMenu() {
   const iy = y + 22 + info.length * 10 + nh; items.forEach((it, i) => { const sel = i === m.sel; if (sel) R(x + 5, iy + i * lineH - 2, w - 10, lineH, '#4a4068');
     if (it.dom) { text(sel ? '>' : ' ', x + 10, iy + i * lineH, '#ffe066', 8); dom.rows.push({ id: it.dom, gx: x + 10 + measure('  '), gy: iy + i * lineH - 2, gh: lineH, sel }); return; } // label drawn by the DOM element
     text((sel ? '> ' : '  ') + it.label, x + 10, iy + i * lineH, it.disabled ? '#8a84a0' : sel ? '#ffe066' : '#fff8e8', 8); });
-  const sub = items[m.sel]?.sub; if (sub) wrap(sub, w - 20, 7).slice(0, 2).forEach((l, i) => text(l, x + 10, iy + items.length * lineH + 3 + i * 9, '#9effa0', 7));
+  subLines.forEach((l, i) => text(l, x + 10, iy + items.length * lineH + 3 + i * 9, '#9effa0', 7));
+  ctx.restore(); if (maxScroll) { ctx.restore(); // scroll indicators
+    if (scroll > 0) text('^', x + w - 8, y + 3, '#ffe066', 7, 'center'); if (scroll < maxScroll) text('v', x + w - 8, y + h - 9, '#ffe066', 7, 'center'); }
   if (padOn()) richText(`{a} select${items.some((q) => q.lr) ? '  stick/D-pad <> adjust' : ''}${m.noBack ? '' : '  {b} back'}${G.state === 'play' && !m.noBack ? '  {st} close' : ''}`, x + w / 2, Math.min(VH - 9, y + h + 3), '#e8e0ff', 'center');
 }
 const stars = Array.from({ length: 70 }, (_, i) => [(i * 97) % 997 / 997, (i * 61) % 613 / 613, i % 3]);
@@ -1098,11 +1121,11 @@ function drawTitle() {
   const cate = A.cate[Math.floor(G.t * 4) % 2]; ctx.drawImage(cate, Math.round(VW * 0.82) - 32, Math.round(VH * 0.8) - 56);
   if (Math.floor(G.t * 2) % 2) text(document.body.classList.contains('touch') ? 'Tap to start' : 'Press J / tap to start', VW / 2, VH - 14, '#fff8e8', 7, 'center');
   text('Original game. Pond Network features are simulated in demo mode.', VW / 2, VH - 24, '#e8c8e8', 6, 'center', null);
-  drawTitleCards();
+  if (G.menu?.title !== 'Cosmetic Shop') drawTitleCards(); // shop open: hide the daily / recent-runs panel (it overlapped the shop box on phones)
 }
 function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-  if (G.state === 'title') drawTitle(); else { drawWorld(); drawHUD(); }
+  if (G.state === 'title') drawTitle(); else { drawWorld(); if (G.menu?.title !== 'Cosmetic Shop') drawHUD(); }
   if (G.banner) { const a = Math.min(1, G.banner.t * 2); ctx.globalAlpha = a; const w = Math.min(VW - 20, G.banner.text.length * 7 + 30); panel((VW - w) / 2, VH * 0.2, w, 20); text(G.banner.text, VW / 2, VH * 0.2 + 6, '#ffe066', 9, 'center'); ctx.globalAlpha = 1; }
   if (G.dialog) drawDialog();
   if (G.menu) drawMenu(); else G._dom = null;
@@ -1131,6 +1154,14 @@ cv.addEventListener('pointerdown', (e) => { Audio8.unlock(); if (G.state === 'ti
   const r = cv.getBoundingClientRect(), gy = (e.clientY - r.top) * DPR / SCALE, y0 = Math.min(VH - 60, G.titleMenuY || Math.floor(VH * 0.62)), m = G.menu, n = (m._items || (typeof m.items === 'function' ? m.items() : m.items)).length, i = Math.floor((gy - y0 + 3) / 13);
   if (i >= 0 && i < n) m.sel = i; press('atk'); setTimeout(() => release('atk'), 50); } });
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
+// scroll a too-tall menu (Cosmetic Shop on small screens): drag with touch / mouse, mouse wheel. Selection keys / pad still move the selection, which scrolls it into view.
+{ let drag = null;
+  const gy = (e) => { const r = cv.getBoundingClientRect(); return (e.clientY - r.top) * DPR / SCALE; };
+  cv.addEventListener('pointerdown', (e) => { if (G.menu?.maxScroll) drag = { id: e.pointerId, y: gy(e) }; });
+  cv.addEventListener('pointermove', (e) => { if (!drag || e.pointerId !== drag.id) return; const y = gy(e); if (G.menu?.maxScroll) { menuScrollBy(drag.y - y); drag.y = y; } else drag = null; });
+  for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, (e) => { if (drag && e.pointerId === drag.id) drag = null; });
+  cv.addEventListener('wheel', (e) => { if (G.menu?.maxScroll) { e.preventDefault(); menuScrollBy(e.deltaY / 4); } }, { passive: false });
+}
 const powBtn = document.getElementById('powBtn');
 setInterval(() => { if (powBtn) { const eq = G.mode === 'story' && G.p ? G.p.powers?.eq : ''; powBtn.style.setProperty('--cd', eq && G.cds[eq] ? Math.min(1, G.cds[eq] / PW.abilityStats(G.p, eq).cd).toFixed(3) : '0'); } document.body.classList.toggle('title', G.state === 'title'); document.body.classList.toggle('vault', !!G.menu && VAULT_MENUS.includes(G.menu.title)); }, 150);
 G.inputState = () => ({ sx: stick.x, sy: stick.y, held: { ...held }, kbHeld: { ...kbHeld } }); G.TU = TU; G.TC = TC; G.startTutorial = startTutorial; G.endTutorial = endTutorial; G.resetTouch = () => resetTouch(); G.GD = GD; G.showGuideTip = showGuideTip; G.dismissGuide = dismissGuide; G.queueGuide = queueGuide; G.syncGuideBadge = syncGuideBadge; G.maybeGuideUpgrades = maybeGuideUpgrades; G.onUpgradeAvailable = onUpgradeAvailable;
