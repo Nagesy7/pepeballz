@@ -29,7 +29,8 @@ const browser = await chromium.launch();
 async function open(dev, { pad = false, keep = false } = {}) {
   const ctx = await browser.newContext({ viewport: dev.vp, ...dev.opt }); if (pad) await ctx.addInitScript(MOCK);
   const p = await ctx.newPage(); const errs = [];
-  p.on('pageerror', (e) => errs.push('pageerror ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' && !(LOCAL && /404|Failed to load resource/.test(m.text()))) errs.push('console ' + m.text()); });
+  p.on('pageerror', (e) => errs.push('pageerror ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push('console ' + m.text()); });
+  p.on('response', (r) => { if (r.status() >= 400 && !/\/_vercel\//.test(r.url())) errs.push('http ' + r.status() + ' ' + r.url()); });
   await p.goto(BASE); if (!keep) { await p.evaluate(() => localStorage.clear()); await p.reload(); }
   await p.waitForFunction(() => window.__pb && window.__pb.state === 'title', null, { timeout: 25000 }); await p.waitForTimeout(500);
   const cdp = dev.opt.hasTouch ? await ctx.newCDPSession(p) : null;
