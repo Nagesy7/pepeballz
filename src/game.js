@@ -16,6 +16,7 @@ import * as SH from './shop.js';
 import * as GD from './guide.js';
 import * as TU from './tutorial.js';
 import * as TC from './touch.js';
+import * as Q from './quests.js';
 import { createAmbient, createPerf, nightFactor } from './ambient.js';
 document.title = GAME_FULL_TITLE;
 { const a = document.getElementById('vaultLink'); if (a) { a.href = K.VAULT_URL; a.innerHTML = `<b>${K.VAULT_NAME}</b> ${K.VAULT_SHORT} <u>View on Solscan ↗</u>`; a.title = K.OWNER_WALLET; } }
@@ -126,7 +127,7 @@ let VW = 400, VH = 240, SCALE = 2, DPR = 1;
 // ---------------- input ----------------
 const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   KeyJ: 'atk', KeyZ: 'atk', KeyK: 'blast', KeyX: 'blast', KeyL: 'charge', KeyC: 'charge', Space: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash',
-  KeyQ: 'ascend', KeyV: 'ascend', Enter: 'menu', Escape: 'back', KeyM: 'mute', KeyE: 'power', KeyB: 'power', KeyR: 'swap', KeyT: 'tut' };
+  KeyQ: 'ascend', KeyV: 'ascend', Enter: 'menu', Escape: 'back', KeyM: 'mute', KeyE: 'power', KeyB: 'power', KeyR: 'swap', KeyT: 'tut', KeyP: 'quest', KeyN: 'map' };
 const held = {}, pressed = {}; const stick = { x: 0, y: 0 };
 const press = (a) => { if (!held[a]) pressed[a] = true; held[a] = true; Audio8.unlock(); };
 const release = (a) => { held[a] = false; };
@@ -287,7 +288,7 @@ function enterArea(id, tx, ty) {
   if (G.mode === 'story') for (const [t, x, y] of G.area.spawns) spawnEnemy(t, x * TILE, y * TILE);
   Audio8.music(G.area.music); Audio8.ambient(id, night() > 0.5); G.amb.reset(G.area); G.banner = { text: G.area.name, t: 2.2 };
   G.puDrops = []; G.sparks = []; G.corpses = []; G.rings = []; G.trail = []; G.paws = []; pl.pounce = null; G.lastLand = null;
-  if (G.mode === 'story') { P().area = id; PW.ensure(P()); for (const [x, y] of PU_SPOTS[id] || []) if (Math.random() < 0.55) G.puDrops.push({ id: PW.pickPowerup(), x: x * TILE, y: y * TILE, t: 1e9 }); saveGame(true); }
+  if (G.mode === 'story') { P().area = id; PW.ensure(P()); ensureDuskLily(); for (const [x, y] of PU_SPOTS[id] || []) if (Math.random() < 0.55) G.puDrops.push({ id: PW.pickPowerup(), x: x * TILE, y: y * TILE, t: 1e9 }); saveGame(true); }
   else G.pu = {};
   dailyEv('visit', 1, id); syncPowerBtn();
 }
@@ -296,7 +297,7 @@ function spawnPowerup(id, x, y, t = 15) { const d = { id: id || PW.pickPowerup()
 G.spawnPowerup = spawnPowerup;
 function newGame() { G.mode = 'story'; G.p = C.init(C.newPlayer()); PW.ensure(G.p); G.pu = {}; G.cds = {}; pl.stage = 0; Object.assign(pl, { inv: 0, dir: 0 }); enterArea('village', 20.5, 18); G.state = 'play';
   say([['Elder Hachi', 'Woof! Wake up, pup. Cate the Catnip Queen crept down from Fang Peak last night and pawed off with the pack\'s kibble stash.'], ['Elder Hachi', 'Come see me by the old pond basin, north of the square.']]); }
-function continueGame() { const p = C.load(STORE); if (!p) return newGame(); TU.markDone(STORE); /* a returning player never needs the first-run tutorial */ G.mode = 'story'; G.p = p; PW.ensure(p); G.pu = {}; G.cds = {}; enterArea(p.area, p.x / TILE, p.y / TILE); G.state = 'play'; checkPowerUnlocks(); toast('Welcome back, Shiba. Woof!'); }
+function continueGame() { const p = C.load(STORE); if (!p) return newGame(); TU.markDone(STORE); /* a returning player never needs the first-run tutorial */ G.mode = 'story'; G.p = p; PW.ensure(p); Q.sync(p); G.pu = {}; G.cds = {}; enterArea(p.area, p.x / TILE, p.y / TILE); G.state = 'play'; checkPowerUnlocks(); toast('Welcome back, Shiba. Woof!'); }
 
 // ---------------- dialog (typewriter) ----------------
 function say(lines, done) { G.dialog = { lines, i: 0, ch: 0, done }; }
@@ -324,6 +325,7 @@ function pauseMenu() {
   openMenu({ title: 'Menu', items: () => [
     { label: 'Items', act: itemsMenu }, { label: `Stats${P().points ? ` (+${P().points})` : ''}`, act: statsMenu },
     { label: 'Pond Network', act: networkMenu }, { label: G.mode === 'story' ? 'Save game' : 'Abandon run', act: () => { if (G.mode === 'story') { saveGame(); closeMenu(); } else { G.menu = null; endRun(false); } } },
+    ...(G.mode === 'story' ? [{ label: 'Quest Log', sub: 'Main quest, side quests and the map (P)', act: questLog }] : []),
     ...(G.mode === 'story' ? [{ label: `Powers${PW.ensure(P()).eq ? ': ' + PW.ABILITIES[P().powers.eq].name : ''}${GD.badgeOn(STORE) ? ' *' : ''}`, act: powersMenu }] : []),
     { label: 'Daily & recent runs', act: dailyMenu }, { label: 'Sound & feel', act: settingsMenu }, ...(G.tut ? [{ label: TU.COPY.skipMenu, sub: 'Hides the quick-start tips', act: () => { endTutorial(true); closeMenu(); } }] : []), { label: 'Close', act: closeMenu },
     { label: 'Shop', dom: 'shopLink', sub: SH.COPY.shopTitle, act: () => $id('shopLink')?.click() } ] }); // last item (spec); opens kibbleinu.com in a new tab
@@ -436,6 +438,85 @@ function altar() {
 }
 function giveOrb(n) { const L = C.lily('orb' + n); if (C.addOrb(P(), 'orb' + n)) { Audio8.sfx('orb'); G.banner = { text: `${L.name}! ${L.buff} (${P().orbs.length}/${C.LILY_COUNT})`, t: 2.5 }; burst(pl.x, pl.y - 16, A.orbs ? '#9effa0' : '#fff', 24); checkPowerUnlocks(); } }
 
+// ---------------- quest log + map (story mode only; src/quests.js) ----------------
+// Nothing here runs in Hunt / Boss Rush / Tourney: every entry point checks questOn() (story mode + a story save).
+const questOn = () => G.mode === 'story' && !!G.p && !!G.area && G.state !== 'title';
+let _qT = 0;
+function questTick(dt) { _qT += dt; if (_qT < 0.5 || G.dialog || G.menu) return; _qT = 0; // tell the player when a quest step completes
+  const done = Q.sync(P()); if (!done.length) return; const o = Q.mainObjective(P());
+  toast(o ? 'Quest updated. Next: ' + o.label : 'Quest complete: the pond is restored!', 3.4); if (G.state === 'play') saveGame(true); }
+function questNote(ev) { if (!questOn()) return; const p = P(), ids = ev ? Q.note(p, ev, G.area.id) : Q.SIDE.map((d) => d.id).filter((id) => Q.sideStatus(p, id) === 'ready');
+  for (const id of ids) { const d = Q.sideDef(id), n = Q.sideProgress(p, id); toast(n >= d.goal ? d.name + ': done! Tell ' + d.giverName + '.' : d.name + ' ' + n + '/' + d.goal, 2.4); } }
+function ensureDuskLily() { // a save made after Cate fell but before the Dusk Lily was grabbed would lose it (the drop only lived in memory)
+  const p = P(); if (G.mode !== 'story' || !p || G.area.id !== 'mountain' || !p.flags.cateDown || p.orbs.includes('orb5') || G.area.pickups.some((i) => i.key === 'orb5')) return;
+  G.area.pickups.push({ key: 'orb5', kind: 'orb', n: 5, x: W.mountain.boss.x, y: W.mountain.boss.y }); }
+function questTalk(npcId, base) {
+  if (G.mode !== 'story' || !G.p) return false; const d = Q.giverQuest(npcId); if (!d) return false; const p = P(), st = Q.sideStatus(p, d.id);
+  if (st === 'done') { say(d.talk.done, base); return true; }
+  if (st === 'new') { say(d.talk.offer, () => { if (Q.accept(p, d.id)) { Audio8.sfx('select'); toast('New quest: ' + d.name + '. See Menu > Quest Log (P).', 3.6); saveGame(true); } }); return true; }
+  if (st === 'active') { say(d.talk.active); return true; }
+  say(d.talk.ready, () => { const r = Q.turnIn(p, d.id); if (!r.ok) return; Audio8.sfx('level'); G.banner = { text: 'Quest complete: ' + r.name, t: 3 }; burst(pl.x, pl.y - 16, '#ffe066', 24, 80);
+    let msg = '+' + r.bones + ' bones'; if (r.cosmetic && K.COSMETICS[r.cosmetic] && !G.daily.unlocked.includes(r.cosmetic)) { G.daily.unlocked.push(r.cosmetic); saveDaily(); msg += '. Unlocked ' + K.COSMETICS[r.cosmetic].name + ' (Cosmetics menu)'; }
+    toast(msg, 3.4); saveGame(true); });
+  return true;
+}
+for (const id of Q.GIVERS) { const base = TALK[id]; TALK[id] = () => { if (!questTalk(id, base)) base(); }; }
+function questLog() {
+  if (!questOn()) return; Q.sync(P());
+  openMenu({ title: 'Quest Log', hideHud: true, questScreen: true, infoCol: Q.infoColor, info: () => Q.logLines(P()),
+    items: () => [...Q.SIDE.map((d) => ({ label: Q.sideRow(P(), d.id), sub: Q.sideHint(P(), d.id), act: () => {} })),
+      { label: 'World map', sub: 'The three areas, you, your goal and quest markers', act: questMap }, { label: 'Back', act: closeMenu }] });
+}
+function questMap() { if (!questOn()) return; Q.sync(P()); openMenu({ title: 'World Map', map: true, hideHud: true, questScreen: true, items: [{ label: 'Back', act: closeMenu }] }); }
+// bottom of the shared kibble-pay wallet / home widgets (game px), so tall quest screens start below them
+function widgetBand() { const c = cv.getBoundingClientRect(); let b = 0; for (const id of ['inu-wallet', 'inu-home', ...(document.body.classList.contains('touch') ? [] : ['muteBtn'])]) { const el = $id(id); if (!el) continue; const r = el.getBoundingClientRect();
+  if (r.width && r.bottom > c.top && r.left > c.left + c.width / 2) b = Math.max(b, Math.ceil((r.bottom - c.top) * DPR / SCALE) + 2); } return b; }
+// Landscape phones: the free band between the joystick and the action buttons (game px), so quest screens never sit under a control. null = no limit.
+function touchSafe() { if (!document.body.classList.contains('touch') || VW <= VH) return null; const c = cv.getBoundingClientRect(), k = DPR / SCALE; let x0 = 0, x1 = c.width;
+  const st = $id('stick'); if (st && getComputedStyle(st).display !== 'none') x0 = Math.max(x0, st.getBoundingClientRect().right - c.left + 6);
+  for (const b of document.querySelectorAll('#btns .b')) { if (getComputedStyle(b).display === 'none') continue; const r = b.getBoundingClientRect(); if (r.width) x1 = Math.min(x1, r.left - c.left - 6); }
+  return x1 > x0 + 200 ? { x0: Math.ceil(x0 * k), x1: Math.floor(x1 * k) } : null; }
+const menuW = (m) => { const w = Math.min(VW - 12, 330), t = m.hideHud && touchSafe(); return t ? Math.min(w, t.x1 - t.x0) : w; };
+const menuX = (m, w) => { const t = m.hideHud && touchSafe(); return t ? t.x0 + Math.floor((t.x1 - t.x0 - w) / 2) : Math.floor((VW - w) / 2); };
+const QCOL = { main: '#ffe066', new: '#8ad8ff', turnin: '#9effa0', task: '#8ad8ff' };
+const diamond = (cx, cy, r, col) => { for (let i = -r; i <= r; i++) { const w = r - Math.abs(i); R(cx - w, cy + i, w * 2 + 1, 1, col); } };
+const GLYPH3 = { '!': ['010', '010', '010', '000', '010'], '?': ['110', '001', '010', '000', '010'] };
+// One marker icon. (x,y) is the spot it marks. 'main' and 'task' are diamonds centred on it; 'new' (?) and 'turnin' (!) are small bubbles above it.
+function drawQuestMark(x, y, kind, small = true) { if (!kind) return; const col = QCOL[kind], bob = small ? 0 : Math.floor(G.t * 3) % 2;
+  if (kind === 'main') { const pulse = Math.floor(G.t * 2.5) % 2; diamond(x, y, 5, '#1a1420'); diamond(x, y, 4, col); diamond(x, y, 2, pulse ? '#ffffff' : '#d8a050'); }
+  else if (kind === 'task') { diamond(x, y, 4, '#1a1420'); diamond(x, y, 3, col); diamond(x, y, 1, '#1a1420'); }
+  else { const ch = kind === 'new' ? '?' : '!', g = GLYPH3[ch];
+    if (small) { R(x - 4, y - 11, 9, 11, '#1a1420'); R(x - 3, y - 10, 7, 9, col); g.forEach((row, j) => { for (let i = 0; i < 3; i++) if (row[i] === '1') R(x - 1 + i, y - 8 + j, 1, 1, '#1a1420'); }); R(x, y - 1, 1, 1, '#1a1420'); }
+    else { const yy = y - bob; R(x - 6, yy - 13, 13, 13, '#1a1420'); R(x - 5, yy - 12, 11, 11, col); text(ch, x, yy - 10, '#1a1420', 7, 'center', null); R(x - 1, yy, 3, 1, '#1a1420'); } } }
+const MAPCOL = { '.': '#4f8f3c', ',': '#47833a', f: '#6aa04c', T: '#27582b', '=': '#c9a96a', '~': '#3b8bd4', S: '#8a7a68', '^': '#a0443a', H: '#d2ae78', D: '#6a4a30', A: '#8a7a68', F: '#8a6a40', g: '#7d8a6a', '*': '#e6eef6', M: '#5a5560', r: '#8a8490', R: '#8a8490', P: '#2f6a3a', B: '#a07a40' };
+const _mapImg = {};
+function mapImg(id, ts) { const k = id + '@' + ts; if (_mapImg[k]) return _mapImg[k]; const a = W[id], c = document.createElement('canvas'); c.width = a.w * ts; c.height = a.h * ts; const g = c.getContext('2d');
+  for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) { g.fillStyle = MAPCOL[a.t[y][x]] || MAPCOL['.']; g.fillRect(x * ts, y * ts, ts, ts); } return (_mapImg[k] = c); }
+function drawQuestMap() {
+  const touch = document.body.classList.contains('touch'), gap = 6, pad = 8, ids = Q.AREA_ORDER, p = P(), topMin = Math.max(4, widgetBand());
+  const lim = touchSafe(), maxW = lim ? lim.x1 - lim.x0 : touch ? 330 : VW - 4, availH = VH - 4 - topMin, sumW = ids.reduce((s, id) => s + W[id].w, 0), maxH = Math.max(...ids.map((id) => W[id].h));
+  let ts = 1; for (const t of [3, 2]) if (sumW * t + gap * 2 + pad * 2 <= maxW && maxH * t + 72 <= availH) { ts = t; break; }
+  const pw = sumW * ts + gap * 2 + pad * 2, ph = maxH * ts + 72, px = lim ? lim.x0 + Math.floor((lim.x1 - lim.x0 - pw) / 2) : Math.floor((VW - pw) / 2), py = Math.max(topMin, Math.floor((VH - ph) / 2)), my = py + 31;
+  ctx.fillStyle = 'rgba(10,8,20,.55)'; ctx.fillRect(0, 0, VW, VH); panel(px, py, pw, ph);
+  text('World map', px + 10, py + 6, '#ffe066', 9); text('Lilies ' + Q.lilyCount(p) + '/' + C.LILY_COUNT, px + pw - 10, py + 6, '#9effa0', 7, 'right');
+  const o = Q.mainObjective(p); let goal = 'Goal: ' + (o ? o.short + (o.short.includes(Q.AREA_NAMES[o.area]) || o.short.includes('Fang Peak') ? '' : ' - ' + Q.AREA_NAMES[o.area]) : 'Chapter 1 clear!'); while (goal.length > 4 && measure(goal) > pw - 20) goal = goal.slice(0, -2) + '…'; text(goal, px + 10, py + 18, '#fff8e8', 7);
+  const view = { x: px, y: py, w: pw, h: ph, ts, areas: {}, markers: [], player: null }; let ax = px + pad;
+  for (const id of ids) { const a = W[id], cur = G.area.id === id, ay = my + 9, aw = a.w * ts, ah = a.h * ts; view.areas[id] = { x: ax, y: ay, w: aw, h: ah };
+    text(Q.AREA_NAMES[id], ax, my, cur ? '#ffe066' : '#cfc6e6', 7); R(ax - 1, ay - 1, aw + 2, ah + 2, cur ? '#ffe066' : '#1a1420'); ctx.drawImage(mapImg(id, ts), ax, ay);
+    for (const e of a.exits) R(ax + e.x * ts, ay + e.y * ts, Math.max(2, e.w * ts), Math.max(2, e.h * ts), '#ffe066'); // gold ticks where the areas connect
+    ax += aw + gap; }
+  const order = { task: 0, new: 1, turnin: 2, main: 3 };
+  for (const mk of Q.mapMarkers(p).sort((u, v) => order[u.kind] - order[v.kind])) { const A0 = view.areas[mk.area]; if (!A0) continue; const npc = mk.npc && W[mk.area].npcs.find((n) => n.id === mk.npc);
+    const sx = Math.round(A0.x + (npc ? npc.x : mk.x) * ts), sy = Math.round(A0.y + (npc ? npc.y : mk.y) * ts); drawQuestMark(sx, sy, mk.kind, true); view.markers.push({ kind: mk.kind, area: mk.area, sx, sy, label: mk.label, quest: mk.quest }); }
+  { const A0 = view.areas[G.area.id], sx = Math.round(A0.x + pl.x / TILE * ts), sy = Math.round(A0.y + pl.y / TILE * ts), blink = Math.floor(G.t * 3) % 2; view.player = { area: G.area.id, sx, sy };
+    R(sx - 3, sy - 3, 7, 7, '#1a1420'); R(sx - 2, sy - 2, 5, 5, blink ? '#ffffff' : '#ff9ad8'); R(sx - 1, sy - 1, 3, 3, '#e9b75c'); }
+  let lx = px + pad, ly = my + 9 + maxH * ts + 5; // legend
+  const leg = (kind, label) => { if (kind === 'you') { R(lx, ly, 7, 7, '#1a1420'); R(lx + 1, ly + 1, 5, 5, '#ffffff'); R(lx + 2, ly + 2, 3, 3, '#e9b75c'); lx += 11; } else { drawQuestMark(lx + 5, ly + (kind === 'new' || kind === 'turnin' ? 9 : 3), kind, true); lx += 13; } text(label, lx, ly, '#cfc6e6', 7); lx += measure(label) + 9; };
+  leg('you', 'You'); leg('main', 'Goal'); leg('new', 'New'); leg('turnin', 'Turn in'); leg('task', 'Task');
+  const hint = padOn() ? '{b} close' : touch ? 'Press A or the menu button to close' : 'Esc or N to close'; if (padOn()) richText(hint, px + pw / 2, py + ph - 12, '#e8e0ff', 'center'); else text(hint, px + pw / 2, py + ph - 12, '#e8e0ff', 7, 'center');
+  G.mapView = view; G.menuBox = { x: px, y: py, w: pw, h: ph, scroll: 0, maxScroll: 0, title: 'World Map' }; G._dom = { rows: [], nudge: null };
+}
+
 // ---------------- Unleash transformation cutscene ----------------
 G.craters = [];
 function startTransform(stage) { G.cut = { t: 0, stage, flashed: false }; G.state = 'cut'; pl.dir = 0; pl.atk = 0; pl.dash = 0; pl.charge = false; Audio8.sfx('roar'); }
@@ -486,7 +567,7 @@ function killEnemy(e) {
   if (G.mode !== 'story') return;
   const bones = PW.has(G.pu, 'magnet') ? Math.round(e.T.bones * (G.pu.magnet.boneMult || PW.POWERUPS.magnet.boneMult)) : e.T.bones;
   const ups = C.gainXp(P(), e.T.xp); P().bones += bones; dailyEv('bones', bones); float(e.x, e.y - 24, `+${e.T.xp}xp  +${bones} bones`, '#9effa0');
-  if (e.type === 'kitten') P().flags.kitsDefeated = (P().flags.kitsDefeated || 0) + 1;
+  if (e.type === 'kitten') { P().flags.kitsDefeated = (P().flags.kitsDefeated || 0) + 1; questNote('kit'); }
   if (Math.random() < 0.12) G.drops.push({ x: e.x, y: e.y, id: 'bone', t: 12 });
   else if (Math.random() < PW.DROP_CHANCE) spawnPowerup(null, e.x, e.y);
   checkPowerUnlocks();
@@ -637,6 +718,7 @@ function updatePickups(dt = 1 / 60) {
   for (const it of G.area.pickups) { if (G.mode !== 'story') break; if (p.flags['got_' + it.key]) continue;
     if (Math.hypot(it.x * TILE - pl.x, it.y * TILE - pl.y) < 12) { p.flags['got_' + it.key] = true;
       tutNote('pickup'); if (it.kind === 'orb') giveOrb(it.n); else { C.addItem(p, it.id); Audio8.sfx('pickup'); toast(`Found ${C.ITEMS[it.id].name}`); } saveGame(true); } }
+  if (G.mode === 'story') for (const it of Q.worldItems(p, G.area.id)) if (Math.hypot(it.x * TILE - pl.x, it.y * TILE - pl.y) < 12 && Q.collect(p, it.quest)) { Audio8.sfx('pickup'); tutNote('pickup'); G.banner = { text: `Found ${it.name}!`, t: 2 }; burst(pl.x, pl.y - 12, '#8ad8ff', 14, 60); questNote(); saveGame(true); }
   for (const d of G.drops) { d.t -= dt; if (Math.hypot(d.x - pl.x, d.y - pl.y) < 12 && G.mode === 'story') { d.t = 0; tutNote('pickup'); C.addItem(p, d.id); Audio8.sfx('pickup'); toast('Bone Biscuit!'); } }
   G.drops = G.drops.filter((d) => d.t > 0);
   if (G.mode === 'hunt') for (const o of G.hunt.orbs) if (o.area === G.area.id && !G.hunt.got.includes(o.id) && Math.hypot(o.x * TILE - pl.x, o.y * TILE - pl.y) < 12) { G.hunt.got.push(o.id); K.contribute(G.root, 'hunt_orbs', 'you'); Audio8.sfx('orb'); G.banner = { text: `Hunt lily ${G.hunt.got.length}/${C.LILY_COUNT}`, t: 2 }; }
@@ -826,12 +908,16 @@ function update(dt) {
     return;
   }
   flushGuideQueue(); updateTutorial(dt);
+  if (G.menu?.questScreen && (pressed.quest || pressed.map)) { G.menu = null; Audio8.sfx('blip'); return; } // P / N / pad stick-click closes the quest screens
   if (G.menu) return updateMenu(dt);
   if (G.dialog) return updateDialog(dt);
   if (G.state === 'wish') return updateWish(dt);
   if (G.state === 'cut') return updateCut(dt);
   if (G.state !== 'play') return;
+  if (pressed.quest && questOn()) return questLog();
+  if (pressed.map && questOn()) return questMap();
   if (pressed.menu || pressed.back) return pauseMenu();
+  questTick(dt);
   P().playTime += dt;
   // hit-stop: the world slows to a crawl for a few frames on solid hits (input still read). Toggle in Sound & feel.
   const hs = G.hitstop > 0 && SET.hitstop; G.hitstop = Math.max(0, G.hitstop - dt); if (hs) dt *= 0.12;
@@ -932,10 +1018,13 @@ function drawWorld() {
     if (spark) { drawAura(x - ox, y - oy, 1, '#9ff0ff', 0.75); if (Math.random() < 0.3) drawBolts(x - ox, y - oy, 1, 0.8, '#7fd0ff'); }
     const img = n.human ? A.humans[n.human + (spark ? '_spark' : '')][fr] : shibaSprite(n.coat, n.face, fr, n.eq), breathe = !n.moving && Math.floor(G.t * 1.4 + n.hx * 1.7) % 3 === 0 ? 1 : 0;
     ctx.drawImage(img, Math.round(x - img.width / 2 - ox), Math.round(y - img.height + 1 - oy + breathe)); if (n.emo && !G.dialog) drawEmote(n.emo, x - ox + 7, y - img.height - 4 - oy);
+    if (G.mode === 'story' && G.p && !n.emo && !(Math.hypot(x - pl.x, y - pl.y) < 30 && !G.dialog)) drawQuestMark(Math.round(x - ox), Math.round(y - img.height - 4 - oy), Q.npcMarker(P(), n.id), false);
     if (Math.hypot(x - pl.x, y - pl.y) < 30 && !G.dialog) { const bob = Math.floor(G.t * 3) % 2; R(x - ox - 1, y - 38 - oy - bob, 3, 5, '#ffe066'); R(x - ox - 1, y - 32 - oy - bob, 3, 2, '#ffe066'); } } });
   if (G.mode === 'story') for (const it of a.pickups) if (!P().flags['got_' + it.key]) depth.push({ y: it.y * TILE, f: () => { const bob = Math.round(Math.sin(G.t * 4) * 2), x = it.x * TILE - ox, y = it.y * TILE - oy; shadow(it.x * TILE, it.y * TILE, 5);
     if (it.kind === 'orb') { ctx.globalAlpha = 0.35 + Math.sin(G.t * 5) * 0.15; R(x - 9, y - 18 + bob, 18, 18, '#b6ffb0'); ctx.globalAlpha = 1; ctx.drawImage(A.orbs[it.n - 1], Math.round(x - 7), Math.round(y - 16 + bob)); } else ctx.drawImage(A.chest, Math.round(x - 8), Math.round(y - 13)); } });
   if (G.mode === 'hunt') for (const o of G.hunt.orbs) if (o.area === a.id && !G.hunt.got.includes(o.id)) depth.push({ y: o.y * TILE, f: () => { const bob = Math.round(Math.sin(G.t * 4) * 2), x = o.x * TILE - ox, y = o.y * TILE - oy; ctx.globalAlpha = 0.5; R(x - 9, y - 18 + bob, 18, 18, `hsl(${(G.t * 200 + o.n * 50) % 360},100%,70%)`); ctx.globalAlpha = 1; ctx.drawImage(A.orbs[o.n - 1], Math.round(x - 7), Math.round(y - 16 + bob)); } });
+  if (G.mode === 'story' && G.p) for (const it of Q.worldItems(P(), a.id)) depth.push({ y: it.y * TILE, f: () => { const bob = Math.round(Math.sin(G.t * 4) * 2), x = Math.round(it.x * TILE - ox), y = Math.round(it.y * TILE - oy); shadow(it.x * TILE, it.y * TILE, 5);
+    ctx.globalAlpha = 0.3 + Math.sin(G.t * 5) * 0.12; R(x - 8, y - 16 + bob, 16, 16, '#8ad8ff'); ctx.globalAlpha = 1; ctx.drawImage(A.bone, x - 6, y - 14 + bob); if (Math.floor(G.t * 2 + it.x) % 3 === 0) R(x + 5, y - 17 + bob, 1, 1, '#ffffff'); } });
   for (const d of G.puDrops) depth.push({ y: d.y, f: () => { const bob = Math.round(Math.sin(G.t * 4 + d.x) * 2), x = Math.round(d.x - ox), y = Math.round(d.y - oy); if (d.t < 4 && Math.floor(G.t * 8) % 2) return; shadow(d.x, d.y, 5);
     ctx.globalAlpha = 0.3 + 0.15 * Math.sin(G.t * 6); ctx.fillStyle = PW.POWERUPS[d.id].col; ctx.beginPath(); ctx.arc(x, y - 10 + bob, 8, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1; ctx.drawImage(puIcon(d.id), x - 6, y - 16 + bob);
     if (Math.floor(G.t * 2 + d.x) % 4 === 0) R(x + 4, y - 17 + bob, 1, 1, '#ffffff'); } });
@@ -1035,6 +1124,7 @@ function hudRightInset() { // keep orbs/bones/timer clear of DOM overlays in the
   return _rx;
 }
 function drawHUD() {
+  G.hudFrames = (G.hudFrames || 0) + 1; // test hook: proves the HUD is not drawn while a quest screen is open
   const p = P(), d = D(), bx = 6, by = 6, rx = hudRightInset();
   panel(bx, by, 118, 34); text(`Lv ${p.level}`, bx + 6, by + 5, '#ffe066', 8); paw(bx + 106, by + 5, '#d8a050');
   const bar = (y, v, max, c1, c2, label) => { R(bx + 32, y, 80, 7, '#1a1420'); R(bx + 33, y + 1, Math.max(0, Math.round(78 * Math.min(1, v / max))), 5, c1); R(bx + 33, y + 1, Math.max(0, Math.round(78 * Math.min(1, v / max))), 1, c2); text(label, bx + 6, y - 1, '#fff', 7); };
@@ -1049,6 +1139,7 @@ function drawHUD() {
     const eq = PW.ensure(p).eq; if (eq) { const x0 = bx + 121, cd = G.cds[eq] || 0; panel(x0, by, 22, 22); ctx.drawImage(abIcon(eq), x0 + 5, by + 6);
       if (cd > 0) { ctx.globalAlpha = 0.65; R(x0 + 3, by + 3, 16, Math.ceil(16 * Math.min(1, cd / PW.abilityStats(P(), eq).cd)), '#000000'); ctx.globalAlpha = 1; text('' + Math.ceil(cd), x0 + 11, by + 8, '#fff', 7, 'center'); }
       else if (padOn()) glyph('x', x0 + 11, by + 14); else if (!document.body.classList.contains('touch')) text('E', x0 + 19, by + 15, '#ffe066', 7, 'right'); } }
+  if (G.mode === 'story' && !G.banner) { const ty = by + 47 + (Object.keys(G.pu).length ? 22 : 0); Q.trackerLines(p).forEach((l, i) => { let t = l; while (t.length > 4 && measure(t) > VW - bx - 8) t = t.slice(0, -2) + '…'; text(t, bx + 2, ty + i * 10, i ? '#8ad8ff' : '#ffe066', 7); }); }
   if (G.run) text(`${G.mode === 'rush' ? 'BOSS RUSH' : G.mode === 'tourney' ? 'TOURNEY' : 'HUNT'}  ${fmtTime(performance.now() - G.run.t0)}  deaths ${G.run.deaths}`, VW - 8 - rx, G.mode === 'hunt' ? 24 : 8, '#ffe066', 8, 'right');
   const b = G.boss; if (b && b.st !== 'intro' && b.st !== 'down') { const w = Math.min(220, VW - 40), x = (VW - w) / 2, y = VH - 18; R(x - 1, y - 1, w + 2, 9, '#1a1420'); R(x, y, Math.round(w * b.hp / b.max), 7, '#d8a050'); R(x, y, Math.round(w * b.hp / b.max), 2, '#f6e0b0'); text('CATE', x, y - 10, '#f6e0b0', 8); }
 }
@@ -1064,15 +1155,16 @@ function vaultBand() { const a = document.getElementById('vaultLink'); if (!a ||
 function menuScrollBy(dy) { const m = G.menu; if (!m || !m.maxScroll) return false; m.scroll = Math.max(0, Math.min(m.maxScroll, (m.scroll || 0) + dy)); return true; }
 G.menuScrollBy = menuScrollBy;
 function drawMenu() {
-  const m = G.menu, items = m._items || (typeof m.items === 'function' ? m.items() : m.items); const info = m.info ? m.info().filter(Boolean).flatMap((l) => wrap(l, Math.min(VW - 12, 330) - 20)) : [];
+  const m = G.menu, items = m._items || (typeof m.items === 'function' ? m.items() : m.items); const bw = menuW(m), info = m.info ? m.info().filter(Boolean).flatMap((l) => wrap(l, bw - 20)) : [];
+  if (m.map) return drawQuestMap(m);
   if (m.titleScreen) { const w = 130, x = Math.floor((VW - w) / 2), y = Math.min(VH - 60, G.titleMenuY || Math.floor(VH * 0.62)); items.forEach((it, i) => { const sel = i === m.sel; text((sel ? '> ' : '  ') + it.label, x + 10, y + i * 13, sel ? '#ffe066' : '#fff', 9); }); if (padOn()) richText('{a} select  {st} start', VW / 2, y + items.length * 13 + 1, '#e8e0ff', 'center'); return; }
   const nh = m.nudge ? 6 + 10 * (G.nudgeLines || 3) : 0; // room for the DOM nudge copy (#shopNudge), between the info lines and the buttons
-  const w = Math.min(VW - 12, 330), lineH = 12, x = Math.floor((VW - w) / 2);
+  const w = bw, lineH = 12, x = menuX(m, w);
   const subLines = items[m.sel]?.sub ? wrap(items[m.sel].sub, w - 20, 7).slice(0, 2) : [];
   const subH = subLines.length ? 7 + subLines.length * 9 : 6; // the wrapped sub (e.g. the shop's "incl. 2%" line) must fit inside the box
   const contentH = 22 + info.length * 10 + nh + items.length * lineH + subH;
   // Shop screens: keep clear of the gold Vault link at the top and the bottom edge; scroll the contents if they still do not fit.
-  const shop = m.title === 'Cosmetic Shop', topMin = shop ? 4 + vaultBand() : 4, botMax = VH - (shop ? 4 : 0);
+  const shop = m.title === 'Cosmetic Shop', topMin = shop ? 4 + vaultBand() : m.hideHud ? 4 + widgetBand() : 4, botMax = VH - (shop ? 4 : 0);
   const h = Math.min(contentH, botMax - topMin), y = Math.max(topMin, Math.min(Math.floor((VH - h) / 2), botMax - h));
   const maxScroll = Math.max(0, contentH - h); m.maxScroll = maxScroll;
   if (maxScroll) { // keep the selected row (and its sub) in view when the selection moves
@@ -1087,7 +1179,7 @@ function drawMenu() {
   ctx.save(); ctx.translate(0, -scroll);
   text(m.title, x + 10, y + 7, '#ffe066', 9);
   if (G.shiba && /Pond Network|clear!|complete!/.test(m.title)) { G.shibaC ||= G.shiba.canvas(1); const c = G.shibaC; ctx.drawImage(c, x + w - c.width - 6, y + 4); text(G.shiba.profile.name, x + w - 6 - c.width / 2, y + 8 + c.height, '#ffe066', 6, 'center'); } // your Inu Verse Shiba (shared profile)
-  info.forEach((l, i) => text(l, x + 10, y + 20 + i * 10, /^(DEMO|KIBBLE launching|LIVE)/.test(l) ? '#ff9ac8' : '#cfc6e6', 7));
+  info.forEach((l, i) => text(l, x + 10, y + 20 + i * 10, /^(DEMO|KIBBLE launching|LIVE)/.test(l) ? '#ff9ac8' : (m.infoCol && m.infoCol(l)) || '#cfc6e6', 7));
   const dom = G._dom = { rows: [], nudge: nh ? { gx: x + 10, gy: y + 20 + info.length * 10 + 2, gw: w - 20, gh: nh - 4 } : null };
   if (nh) { R(x + 8, y + 20 + info.length * 10, w - 16, nh - 2, '#2b2440'); R(x + 8, y + 20 + info.length * 10, 2, nh - 2, '#f6c94c'); }
   const iy = y + 22 + info.length * 10 + nh; items.forEach((it, i) => { const sel = i === m.sel; if (sel) R(x + 5, iy + i * lineH - 2, w - 10, lineH, '#4a4068');
@@ -1125,12 +1217,12 @@ function drawTitle() {
 }
 function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-  if (G.state === 'title') drawTitle(); else { drawWorld(); if (G.menu?.title !== 'Cosmetic Shop') drawHUD(); }
+  if (G.state === 'title') drawTitle(); else { drawWorld(); if (G.menu?.title !== 'Cosmetic Shop' && !G.menu?.hideHud) drawHUD(); }
   if (G.banner) { const a = Math.min(1, G.banner.t * 2); ctx.globalAlpha = a; const w = Math.min(VW - 20, G.banner.text.length * 7 + 30); panel((VW - w) / 2, VH * 0.2, w, 20); text(G.banner.text, VW / 2, VH * 0.2 + 6, '#ffe066', 9, 'center'); ctx.globalAlpha = 1; }
   if (G.dialog) drawDialog();
   if (G.menu) drawMenu(); else G._dom = null;
   syncMenuDom();
-  { const tip = guideEls().tip; if (tip) { const on = !!G.guide; tip.classList.toggle('on', on); tip.hidden = !on; } syncGuideBadge(); syncCoach(); }
+  { const tip = guideEls().tip; if (tip) { const on = !!G.guide; tip.classList.toggle('on', on); tip.hidden = !on; } syncGuideBadge(); syncCoach(); document.body.classList.toggle('questOn', questOn() && G.state === 'play' && !G.menu && !G.dialog && !G.guide && !G.fadeTo && !G.boss); }
   if (G.toast) { const ls = wrap(G.toast.msg, VW - 40).slice(0, 4), w = Math.min(VW - 20, Math.max(...ls.map((l) => richW(l))) + 20), h = 8 + ls.length * 10, y = VH - h - 10; // long wallet errors wrap instead of running off-screen
     panel((VW - w) / 2, y, w, h); ls.forEach((l, i) => richText(l, VW / 2, y + 4 + i * 10, '#fff8e8', 'center')); }
   else if (padOn() && G.state === 'play' && !G.menu && !G.dialog) richText(powersOn() && G.p && PW.ensure(G.p).eq ? '{a} attack {b} dodge {y} howl {x} power {rb} swap {st} menu' : '{a} attack {b} dodge {y} howl {lb} rest {st} menu', 4, VH - 20, '#e8e0ff');
@@ -1145,7 +1237,7 @@ function syncMenuDom() { // place the DOM link rows / nudge copy exactly over th
       const lines = Math.max(2, Math.min(6, Math.ceil(box.scrollHeight / (10 * k) - 0.05))); if (box.classList.contains('on') && lines !== G.nudgeLines) G.nudgeLines = lines; } }
   for (const id of MENU_DOM) $id(id)?.classList.toggle('on', on.has(id));
 }
-G.SH = SH; G.finishRun = finishRun;
+G.SH = SH; G.finishRun = finishRun; G.endRun = endRun;
 // ---------------- loop ----------------
 let last = performance.now();
 function frame(now) { if (document.hidden) { last = now; return requestAnimationFrame(frame); } const raw = (now - last) / 1000, dt = Math.max(0, Math.min(0.05, raw)); last = now; G.perf.sample(raw); G.fps = G.perf.fps; try { update(dt); render(); } catch (e) { console.error(e); window.__pbErr = String(e.stack || e); } for (const k in pressed) pressed[k] = false; requestAnimationFrame(frame); }
@@ -1165,7 +1257,7 @@ document.addEventListener('visibilitychange', () => { last = performance.now(); 
 const powBtn = document.getElementById('powBtn');
 setInterval(() => { if (powBtn) { const eq = G.mode === 'story' && G.p ? G.p.powers?.eq : ''; powBtn.style.setProperty('--cd', eq && G.cds[eq] ? Math.min(1, G.cds[eq] / PW.abilityStats(G.p, eq).cd).toFixed(3) : '0'); } document.body.classList.toggle('title', G.state === 'title'); document.body.classList.toggle('vault', !!G.menu && VAULT_MENUS.includes(G.menu.title)); }, 150);
 G.inputState = () => ({ sx: stick.x, sy: stick.y, held: { ...held }, kbHeld: { ...kbHeld } }); G.TU = TU; G.TC = TC; G.startTutorial = startTutorial; G.endTutorial = endTutorial; G.resetTouch = () => resetTouch(); G.GD = GD; G.showGuideTip = showGuideTip; G.dismissGuide = dismissGuide; G.queueGuide = queueGuide; G.syncGuideBadge = syncGuideBadge; G.maybeGuideUpgrades = maybeGuideUpgrades; G.onUpgradeAvailable = onUpgradeAvailable;
-G.PAD = PAD; G.GP = GP; G.die = die; G.spawnEnemyAt = spawnEnemy; G.newGame = newGame; G.toTitle = toTitle; G.pauseMenu = pauseMenu; G.dailyMenu = dailyMenu; G.powersMenu = powersMenu; G.movesMenu = movesMenu; G.puUpMenu = puUpMenu; G.lookImg = lookImg; G.D = D;
+G.Q = Q; G.questLog = questLog; G.questMap = questMap; G.questTick = questTick; G.questNote = questNote; G.questOn = questOn; G.PAD = PAD; G.GP = GP; G.die = die; G.spawnEnemyAt = spawnEnemy; G.newGame = newGame; G.toTitle = toTitle; G.pauseMenu = pauseMenu; G.dailyMenu = dailyMenu; G.powersMenu = powersMenu; G.movesMenu = movesMenu; G.puUpMenu = puUpMenu; G.lookImg = lookImg; G.D = D;
 G.enterArea = enterArea; G.stepCut = updateCut; G.startTourney = startTourney; G.tourneyResult = tourneyResult; G.startTransform = startTransform; G.STAGES = STAGES; G.heroFrame = heroFrame; G.startBoss = startBoss; G.saveGame = saveGame; G.giveOrb = giveOrb; G.LILY_COUNT = C.LILY_COUNT; G.GAME_TITLE = GAME_TITLE;
 // 🏠 Back to Inu Verse hooks (kibble-pay mountHome): confirm mid-match, save first.
 globalThis.__inuHome = { busy: () => G.state !== 'title' ? 'Go back to Inu Verse? Your story is saved first.' : false, save: () => { try { saveGame(true); } catch {} } };

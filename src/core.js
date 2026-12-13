@@ -6,11 +6,17 @@ export const ITEMS = {
   tea:   { name: 'Lily Tea', desc: 'Restores 60 energy', energy: 60, price: 25 },
   fang:  { name: 'Lucky Fang', desc: 'Pond relic: +6 STR', passive: { str: 6 } },
 };
+// Quest log state (src/quests.js). Old saves have none: this fills in the empty shape and keeps whatever is there.
+export function normQuests(q) {
+  const o = q && typeof q === 'object' && !Array.isArray(q) ? q : {}; o.v = 1;
+  if (!o.main || typeof o.main !== 'object') o.main = {}; if (!o.main.done || typeof o.main.done !== 'object') o.main.done = {}; if (!o.side || typeof o.side !== 'object') o.side = {};
+  return o;
+}
 export const xpToNext = (level) => Math.floor(20 * Math.pow(level, 1.5));
 export function newPlayer() {
   return { level: 1, xp: 0, points: 0, stats: { str: 5, def: 4, vit: 5, enr: 5 }, hp: 0, energy: 0,
     inventory: { bone: 3, tea: 1 }, bones: 0, orbs: [], wishes: 0, deaths: 0, playTime: 0,
-    area: 'village', x: 20 * 16 + 8, y: 18 * 16, flags: {}, cosmetics: { owned: [], aura: 'gold', beam: 'cyan', outfit: 'hoodie', title: '' } };
+    area: 'village', x: 20 * 16 + 8, y: 18 * 16, flags: {}, quests: normQuests(), cosmetics: { owned: [], aura: 'gold', beam: 'cyan', outfit: 'hoodie', title: '' } };
 }
 export function derived(p) {
   const s = { ...p.stats };
@@ -77,7 +83,7 @@ export function restorePond(p) {
 }
 // Old saves: drop legacy orb6/orb7, map the old 'wished' flag to pondRestored.
 export function migrate(p) {
-  p.orbs = (p.orbs || []).filter((id) => lily(id)); if (p.flags?.wished) p.flags.pondRestored = true; return p;
+  p.orbs = (p.orbs || []).filter((id) => lily(id)); if (p.flags?.wished) p.flags.pondRestored = true; p.quests = normQuests(p.quests); return p;
 }
 export const serialize = (p, extra = {}) => JSON.stringify({ v: 1, t: Date.now(), p, ...extra });
 export function deserialize(str) {

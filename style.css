@@ -102,3 +102,9 @@ body.haspow .b.pw{display:flex}
 #coachSkip{background:#4a4068;color:#fff8e8}
 @media (orientation:portrait){ .coach{bottom:calc(222px + var(--sab));width:calc(100vw - 20px)} }
 @media (max-height:400px){.coach{padding:2px 10px 6px;font-size:12px}.coach p{margin-bottom:0}}
+
+/* Quest Log button (story play only: body.questOn is set by src/game.js; hidden while any panel, dialog or tip is open). 44px minimum touch target. */
+#questBtn{display:none;width:44px;height:44px;right:calc(10px + var(--sar));top:calc(116px + var(--sat));font-size:18px;background:#2f5a8add}
+#questBtn small{font-size:8px;margin-top:1px}
+body.touch.questOn #questBtn{display:flex}
+@media (orientation:portrait){ body.touch #questBtn{top:auto;bottom:calc(168px + var(--sab));right:auto;left:calc(50% - 76px)} }

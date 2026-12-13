@@ -16,7 +16,7 @@ export const GLYPHS = {
 };
 // Play-mode mapping (button -> game action). B/Circle = dodge (the game's dash). In menus/dialogs B = back.
 export const PLAY_MAP = { [BTN.A]: 'atk', [BTN.B]: 'dash', [BTN.X]: 'power', [BTN.Y]: 'blast', [BTN.LB]: 'charge', [BTN.RB]: 'swap',
-  [BTN.LT]: 'dash', [BTN.RT]: 'ascend', [BTN.BACK]: 'mute', [BTN.UP]: 'up', [BTN.DOWN]: 'down', [BTN.LEFT]: 'left', [BTN.RIGHT]: 'right' };
+  [BTN.LT]: 'dash', [BTN.RT]: 'ascend', [BTN.BACK]: 'mute', [BTN.L3]: 'map', [BTN.R3]: 'quest', [BTN.UP]: 'up', [BTN.DOWN]: 'down', [BTN.LEFT]: 'left', [BTN.RIGHT]: 'right' };
 export const MENU_MAP = { ...PLAY_MAP, [BTN.B]: 'back', [BTN.LT]: 'back', [BTN.X]: 'power', [BTN.RB]: 'swap' };
 // Radial deadzone, rescaled so movement starts smoothly at the edge; magnitude never exceeds 1 (same as keys).
 export function applyDeadzone(x = 0, y = 0, dz = DEFAULT_DEADZONE) {
