@@ -3,6 +3,7 @@
 // nothing here costs or pays $KIBBLE, nothing is random, and nothing touches prize boards or the economy beyond small one-time Bones.
 import { LILIES, LILY_COUNT, normQuests, treatCount, hearts, TREAT_TOTAL } from './core.js';
 import { ch2Open, allCopy as ch2Copy } from './chapter2.js';
+import * as MG from './minigames.js';
 
 export const AREA_NAMES = { village: 'Pawpaw Village', forest: 'Whisker Woods', mountain: 'Fang Peak', marsh: 'Reedwater Marsh', grotto: 'Lilyroot Grotto' };
 export const AREA_ORDER = ['village', 'forest', 'mountain'];
@@ -126,10 +127,11 @@ export function logLines(p) {
   if (ch2Open(p)) { const s2 = mainSteps2(p), c2 = s2.find((s) => !s.done); out.push(c2 ? 'Chapter 2: Reedwater Marsh' : 'Chapter 2 CLEAR! Reedwater Marsh'); for (const s of s2) out.push((s.done ? '[x] ' : s === c2 ? '[>] ' : '[ ] ') + s.label); }
   else for (const s of steps) out.push((s.done ? '[x] ' : s === cur ? '[>] ' : '[ ] ') + s.label);
   out.push('Treat Pieces ' + treatCount(p) + '/' + TREAT_TOTAL + ' (4 = +1 heart, hearts +' + hearts(p) + ')');
+  if (MG.unlocked(p)) out.push('Pond fun: fish journal ' + MG.caughtCount(p) + '/' + MG.FISH_TOTAL + ', Pond-ball best ' + MG.best(p));
   out.push('Side quests from the village folk:');
   return out;
 }
-export function infoColor(line) { return line.startsWith('Treat') ? '#ff9ad8' : line.startsWith('[x]') ? '#9effa0' : line.startsWith('[>]') ? '#ffe066' : line.startsWith('Chapter') ? '#f6e7c8' : line.startsWith('Side') ? '#8ad8ff' : null; }
+export function infoColor(line) { return line.startsWith('Treat') ? '#ff9ad8' : line.startsWith('Pond fun') ? '#7fe0ff' : line.startsWith('[x]') ? '#9effa0' : line.startsWith('[>]') ? '#ffe066' : line.startsWith('Chapter') ? '#f6e7c8' : line.startsWith('Side') ? '#8ad8ff' : null; }
 export function trackerLines(p) {
   const out = [], o = mainObjective(p);
   out.push(o ? 'Quest: ' + o.short + (mainComplete(p) ? ' (Ch 2)' : ' (' + lilyCount(p) + '/' + LILY_COUNT + ')') : ch2Open(p) ? 'Chapter 2 clear! More of the trail soon' : 'Chapter 1 clear! Side quests are in the Quest Log');
@@ -139,6 +141,7 @@ export function trackerLines(p) {
 }
 // What the little bubble above a villager's head should show (null = nothing). '?' = new quest, '!' = ready to turn in.
 export function npcMarker(p, npcId) {
+  if ((npcId === 'nori' || npcId === 'pebble') && MG.unlocked(p)) return MG.ensure(p).tried[npcId === 'nori' ? 'fishing' : 'pondball'] ? null : 'new';
   const d = giverQuest(npcId); if (!d) return null; const s = sideStatus(p, d.id);
   return s === 'new' ? 'new' : s === 'ready' ? 'turnin' : null;
 }
@@ -156,8 +159,9 @@ export function mapMarkers(p) {
       if (m) out.push({ kind: 'task', quest: d.id, area: m.area, x: m.x, y: m.y, label: d.name });
     }
   }
+  if (MG.unlocked(p)) { const t = MG.ensure(p).tried; out.push({ kind: t.fishing ? 'task' : 'new', area: 'village', x: 14.5, y: 26.5, label: 'Fishing', npc: 'nori' }, { kind: t.pondball ? 'task' : 'new', area: 'village', x: 17.5, y: 21.5, label: 'Pond-ball', npc: 'pebble' }); }
   return out;
 }
 // Soft ban list for quest copy (urgency / gambling / prize / money / Dragon Ball terms); asserted in tests.
 export const BANNED = /hurry|limited|last chance|don't miss|guarantee|profit|prize|lucky|spin to|gacha|loot ?box|random|odds|wager|bet |jackpot|\$kibble|saiyan|super saiyan|kamehameha|scouter|ki blast|power level|dragon ?ball|senzu|capsule corp/i;
-export const allCopy = () => [...ch2Copy(), ...MAIN2.flatMap((s) => [s.short, s.label]), ...SIDE.flatMap((d) => [d.name, ...Object.values(d.hint), ...Object.values(d.talk).flat().map((l) => l[1])]), ...MAIN.flatMap((s) => [s.short, s.label, s.dyn?.({ flags: { cateDown: true }, orbs: [] })?.label || s.label])];
+export const allCopy = () => [...ch2Copy(), ...MG.copy(), ...MAIN2.flatMap((s) => [s.short, s.label]), ...SIDE.flatMap((d) => [d.name, ...Object.values(d.hint), ...Object.values(d.talk).flat().map((l) => l[1])]), ...MAIN.flatMap((s) => [s.short, s.label, s.dyn?.({ flags: { cateDown: true }, orbs: [] })?.label || s.label])];

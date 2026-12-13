@@ -40,3 +40,9 @@ This is an original top-down action RPG built with vanilla JS and canvas. It has
 - **Title recent runs**: the title card lists the last 8 runs on this device (Boss Rush, Hunt, Tourney, boss clears) from `src/runs.js` (`pepeballz.localruns.v1`). It makes no network calls and shows no wallets or prizes. The network board feed is only in the Daily menu.
 - **Grumblesnap arena**: he stays below row 5.5, and during the fight the camera frames both the hero and the boss (up to 56px above the arena), so the phone HUD stays clear at 844x390.
 - Tests: `tests/polish.test.mjs` and `tests/e2e-polish.mjs`.
+
+## Pond mini-games (story mode, after Chapter 1)
+- **Pondside Fishing** (Angler Nori, by the village pond): pick a spot (Shallows, Lily Pads, Deep Water). Press A when the marker is in the green to set the hook; how well you time it decides the fish (Good / Great / Perfect hook = tier 1 / 2 / 3). Then hold A to keep the bobber inside the green zone until the line meter fills. 9 fish, each tied to one spot and one tier; nothing random. The fish journal records every catch; the first catch of a fish pays 5 / 10 / 20 bones (105 in total). Repeat catches pay nothing.
+- **Pond-ball** (Coach Pebble): a 45-second keepy-uppy on a lily pad. Stick slides the pad, A just before the ball lands is a POP (+2), pink blossoms are +5, three splashes end the round. Bronze 15 / Silver 45 / Gold 100 pay 10 / 20 / 30 bones the first time. The best score is kept in the local save only.
+- Controls are the stick plus A (the existing buttons). Assist mode widens the hook window and the green zone, slows the fish, and gives a wider pad with softer gravity. Both follow the mute setting.
+- Not in Boss Rush, Hunt, Tourney or the daily. Old saves migrate (p.mini, src/minigames.js). Quest Log and World Map list both. Tests: tests/minigames.test.mjs, tests/e2e-minigames.mjs.

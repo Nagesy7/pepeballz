@@ -1,4 +1,5 @@
 import { guardSave } from './chapter2.js';
+import { normMini } from './minigames.js';
 // Core rules (game title lives in config.js): pure logic shared by the game and node tests (no DOM).
 export const SAVE_KEY = 'pepeballz.save.v1';
 export const ITEMS = {
@@ -17,7 +18,7 @@ export const xpToNext = (level) => Math.floor(20 * Math.pow(level, 1.5));
 export function newPlayer() {
   return { level: 1, xp: 0, points: 0, stats: { str: 5, def: 4, vit: 5, enr: 5 }, hp: 0, energy: 0,
     inventory: { bone: 3, tea: 1 }, bones: 0, orbs: [], wishes: 0, deaths: 0, playTime: 0,
-    area: 'village', x: 20 * 16 + 8, y: 18 * 16, flags: {}, quests: normQuests(), cosmetics: { owned: [], aura: 'gold', beam: 'cyan', outfit: 'hoodie', title: '' } };
+    area: 'village', x: 20 * 16 + 8, y: 18 * 16, flags: {}, quests: normQuests(), mini: normMini(), cosmetics: { owned: [], aura: 'gold', beam: 'cyan', outfit: 'hoodie', title: '' } };
 }
 // Treat Pieces (story pickups, saved as flags got_treat_*): every 4 pieces = +1 heart (+20 max HP). Old saves simply have 0.
 export const TREAT_TOTAL = 8, TREATS_PER_HEART = 4, HEART_HP = 20;
@@ -88,7 +89,7 @@ export function restorePond(p) {
 }
 // Old saves: drop legacy orb6/orb7, map the old 'wished' flag to pondRestored.
 export function migrate(p) {
-  p.flags = p.flags && typeof p.flags === 'object' ? p.flags : {}; p.orbs = (p.orbs || []).filter((id) => lily(id)); if (p.flags?.wished) p.flags.pondRestored = true; p.quests = normQuests(p.quests); return guardSave(p);
+  p.flags = p.flags && typeof p.flags === 'object' ? p.flags : {}; p.orbs = (p.orbs || []).filter((id) => lily(id)); if (p.flags?.wished) p.flags.pondRestored = true; p.quests = normQuests(p.quests); p.mini = normMini(p.mini); return guardSave(p);
 }
 export const serialize = (p, extra = {}) => JSON.stringify({ v: 1, t: Date.now(), p, ...extra });
 export function deserialize(str) {

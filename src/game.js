@@ -17,7 +17,7 @@ import * as SH from './shop.js';
 import * as GD from './guide.js';
 import * as TU from './tutorial.js';
 import * as TC from './touch.js';
-import * as Q from './quests.js'; import * as CH2 from './chapter2.js';
+import * as MG from './minigames.js'; import * as Q from './quests.js'; import * as CH2 from './chapter2.js';
 import { createAmbient, createPerf, nightFactor } from './ambient.js';
 document.title = GAME_FULL_TITLE;
 { const a = document.getElementById('vaultLink'); if (a) { a.href = K.VAULT_URL; a.innerHTML = `<b>${K.VAULT_NAME}</b> ${K.VAULT_SHORT} <u>View on Solscan ↗</u>`; a.title = K.OWNER_WALLET; } }
@@ -311,7 +311,7 @@ function newGame() { G.mode = 'story'; G.p = C.init(C.newPlayer()); PW.ensure(G.
 function continueGame() { const p = C.load(STORE); if (!p) return newGame(); TU.markDone(STORE); /* a returning player never needs the first-run tutorial */ G.mode = 'story'; G.p = p; PW.ensure(p); Q.sync(p); G.pu = {}; G.cds = {}; enterArea(p.area, p.x / TILE, p.y / TILE); G.state = 'play'; checkPowerUnlocks(); toast('Welcome back, Shiba. Woof!'); }
 
 // ---------------- dialog (typewriter) ----------------
-function say(lines, done) { G.dialog = { lines, i: 0, ch: 0, done }; }
+function say(lines, done) { window.__lastSay = lines[0][1].slice(0, 30); G.dialog = { lines, i: 0, ch: 0, done }; }
 function updateDialog(dt) {
   const d = G.dialog, line = d.lines[d.i][1], prev = Math.floor(d.ch); d.ch = Math.min(line.length, d.ch + dt * 45);
   if (Math.floor(d.ch) > prev && Math.floor(d.ch) % 2 === 0) Audio8.sfx('blip');
@@ -442,6 +442,8 @@ const TALK = {
     if (f.snapDown && !f.ch2Clear) return say(CH2.TALK.juniReport, () => { f.ch2Clear = true; P().bones += CH2.REWARDS.report.bones; Audio8.sfx('level'); G.banner = { text: 'CHAPTER 2 CLEAR!', t: 3.2 }; toast('+' + CH2.REWARDS.report.bones + ' bones', 2.5); saveGame(true); });
     if (f.ch2Clear) return say(CH2.TALK.juniDone);
     say(f.hook ? CH2.TALK.juniHook : CH2.TALK.juniWait); },
+  nori: () => { if (G.mode !== 'story' || !G.p) return; if (!MGok()) return say(MG.TALK.locked); const t = MG.ensure(P()).tried, full = MG.caughtCount(P()) >= MG.FISH_TOTAL; say(!t.fishing ? MG.TALK.nori1 : full ? MG.TALK.noriFull : MG.TALK.nori2, () => fishMenu()); },
+  pebble: () => { if (G.mode !== 'story' || !G.p) return; if (!MGok()) return say(MG.TALK.pebbleLocked); const t = MG.ensure(P()).tried; say(!t.pondball ? MG.TALK.pebble1 : MG.TALK.pebble2, () => pbMenu()); },
   aki: () => say([['Ranger Aki', P().flags.cateDown ? 'You beat her! Though... those royal pawprints head somewhere bigger.' : 'Cate is up at the summit. Watch for her pounce: she crouches first. Dash through it!']]),
 };
 function tryInteract() {
@@ -484,6 +486,7 @@ function questLog() {
   if (!questOn()) return; Q.sync(P());
   openMenu({ title: 'Quest Log', hideHud: true, questScreen: true, infoCol: Q.infoColor, info: () => Q.logLines(P()),
     items: () => [...Q.SIDE.map((d) => ({ label: Q.sideRow(P(), d.id), sub: Q.sideHint(P(), d.id), act: () => {} })),
+      ...(MGok() ? [{ label: 'Fish journal: ' + MG.caughtCount(P()) + '/' + MG.FISH_TOTAL, sub: 'Angler Nori, by the Pawpaw Village pond', act: () => openJournal('log') }, { label: 'Pond-ball best: ' + MG.best(P()), sub: 'Coach Pebble, by the pond. Bones for Bronze, Silver, Gold', act: () => {} }] : []),
       { label: 'World map', sub: 'The three areas, you, your goal and quest markers', act: questMap }, { label: 'Back', act: closeMenu }] });
 }
 function questMap() { if (!questOn()) return; Q.sync(P()); G.mapPage = null; openMenu({ title: 'World Map', map: true, hideHud: true, questScreen: true, items: [{ label: 'Back', act: closeMenu, lr: (d) => { const n = Q.mapPages(P()).length; if (n > 1) G.mapPage = ((G.mapPage ?? Q.pageOf(G.area.id)) + d + n) % n; } }] }); }
@@ -839,6 +842,100 @@ function gotTreat() { const p = P(), n = C.treatCount(p), before = Math.floor((n
   if (after > before) { p.hp = D().maxHp; Audio8.sfx('level'); G.banner = { text: 'HEART UP!  Max HP +' + C.HEART_HP, t: 3 }; toast('4 Treat Pieces make a whole heart. Fully healed!', 4); }
   else { Audio8.sfx('pickup'); G.banner = { text: 'Treat Piece ' + (n % C.TREATS_PER_HEART) + '/' + C.TREATS_PER_HEART, t: 2.2 }; toast('Treat Pieces: ' + n + '/' + C.TREAT_TOTAL + ' found', 3); } }
 G.gotTreat = gotTreat;
+
+// ---------------- Pond mini-games (story mode only, after Chapter 1; src/minigames.js) ----------------
+// Pondside Fishing (hook timing + tension bar, one fixed fish per spot + hook tier) and Pond-ball (45s keepy-uppy). Skill only: no random rolls, no $KIBBLE, no boards.
+// Controls: the stick + A (the existing touch buttons). Assist mode (story only) widens windows and slows things. Sound follows the mute setting.
+const MGok = () => G.mode === 'story' && !!G.p && MG.unlocked(P());
+let _band = null, _bandT = -9;
+const miniBand = () => { if (!_band || G.t - _bandT > 0.5) { _bandT = G.t; _band = touchSafe() || { x0: 8, x1: VW - 8 }; } return _band; };
+function fishMenu(sel = 0) { MG.ensure(P());
+  openMenu({ title: MG.NAMES.fishing, hideHud: true, sel, info: () => ['Fish caught ' + MG.caughtCount(P()) + '/' + MG.FISH_TOTAL + '. Time the hook, then keep the bobber in the green.', 'First catch of each fish pays a few bones.'],
+    items: () => [...MG.SPOTS.map((s, i) => ({ label: s.name + '  ' + MG.spotCaught(P(), s.id) + '/3', sub: s.desc, act: () => startFish(s.id, i) })), { label: MG.NAMES.journal, sub: 'Every fish you have met', act: () => openJournal('fish') }, { label: 'Back', act: closeMenu }] }); }
+function pbMenu() { MG.ensure(P());
+  openMenu({ title: MG.NAMES.pondball, hideHud: true, info: () => ['Best ' + MG.best(P()) + '. Keep the ball up for 45 seconds. Stick slides the pad. A just before it lands = POP. Pink blossoms +5.', MG.PB_MARKS.map((k) => k.name.split(' ')[0] + ' ' + k.score + (P().mini.pb.got[k.id] ? ' (got)' : '')).join('  ') + '. Bones the first time.'],
+    items: () => [{ label: 'Play', act: startBall }, { label: 'Back', act: closeMenu }] }); }
+function openJournal(from) { G.menu = null; G.state = 'mini'; G.mini = { kind: 'journal', from, t: 0 }; Audio8.sfx('select'); }
+function startFish(spot, idx = 0) { G.menu = null; G.state = 'mini'; MG.ensure(P()).tried.fishing = true; pl.dir = 1; G.mini = { kind: 'fish', spot, idx, phase: 'cast', t: 0, assist: assistOn(), ht: 0, f: null, fish: null, res: null }; Audio8.sfx('splash'); saveGame(true); }
+function startBall() { G.menu = null; G.state = 'mini'; MG.ensure(P()).tried.pondball = true; G.mini = { kind: 'ball', phase: 'ready', t: 0, assist: assistOn(), s: MG.pbNew(assistOn()), res: null, flash: 0 }; saveGame(true); }
+function leaveMini() { const m = G.mini; G.mini = null; G.state = 'play'; saveGame(true); if (!m) return; if (m.kind === 'fish') fishMenu(m.idx || 0); else if (m.kind === 'ball') pbMenu(); else if (m.kind === 'journal') { if (m.from === 'fish') fishMenu(); else if (m.from === 'log') questLog(); } }
+function updateMini(dt) { const m = G.mini; if (!m) { G.state = 'play'; return; } m.t += dt; const act = !!pressed.atk, quit = !!(pressed.back || pressed.menu || pressed.blast);
+  if (m.kind === 'journal') { if (act || quit) { Audio8.sfx('blip'); leaveMini(); } return; }
+  if (m.kind === 'fish') return updateFish(m, dt, act, quit); updateBall(m, dt, act, quit); }
+function updateFish(m, dt, act, quit) {
+  if (quit) { Audio8.sfx('blip'); return leaveMini(); }
+  if (m.phase === 'cast' && m.t > 0.9) { m.phase = 'wait'; m.t = 0; }
+  else if (m.phase === 'wait' && m.t > 1.3) { m.phase = 'hook'; m.t = 0; m.ht = 0; Audio8.sfx('bite'); }
+  else if (m.phase === 'hook') { m.ht += dt; m.pos = MG.hookPos(m.ht, m.assist);
+    if (act) { const tier = MG.hookTier(m.pos, m.assist); m.tier = tier; if (!tier) { m.phase = 'result'; m.t = 0; m.res = { kind: 'miss', msg: 'Too early or too late. It slipped away. Try again!' }; Audio8.sfx('hurt'); }
+      else { m.fish = MG.fishAt(m.spot, tier); m.f = MG.fightStart(m.fish, m.assist); m.phase = 'reel'; m.t = 0; Audio8.sfx('splash'); } }
+    else if (m.ht > MG.HOOK_TIME) { m.phase = 'result'; m.t = 0; m.res = { kind: 'miss', msg: 'The fish lost interest. Cast again when you are ready.' }; } }
+  else if (m.phase === 'reel') { MG.fightStep(m.f, !!held.atk, dt); if ((m.f.t * 4 | 0) !== ((m.f.t - dt) * 4 | 0) && m.f.inZone) Audio8.sfx('blip');
+    if (m.f.done === 1) { const r = MG.recordCatch(P(), m.fish.id); m.res = { kind: 'catch', ...r, tier: m.tier }; m.phase = 'result'; m.t = 0; Audio8.sfx(r.first ? 'level' : 'pickup'); saveGame(true); }
+    else if (m.f.done === -1) { m.phase = 'result'; m.t = 0; m.res = { kind: 'miss', msg: m.f.t > MG.FIGHT_MAX ? 'The fish got away. Try again!' : 'The line went slack and the fish got away. Try again!' }; Audio8.sfx('hurt'); } }
+  else if (m.phase === 'result' && m.t > 0.5 && act) { Audio8.sfx('select'); leaveMini(); } }
+function updateBall(m, dt, act, quit) {
+  if (quit) { Audio8.sfx('blip'); return leaveMini(); }
+  m.flash = Math.max(0, m.flash - dt);
+  if (m.phase === 'ready') { if (act && m.t > 0.3) { m.phase = 'play'; m.t = 0; Audio8.sfx('select'); } return; }
+  if (m.phase === 'play') { const [mx] = moveVec(); let press = act;
+    for (let r = dt; r > 1e-6 && !m.s.over; r -= 1 / 60) { MG.pbStep(m.s, Math.min(r, 1 / 60), mx, press); press = false;
+      for (const e of m.s.ev) { Audio8.sfx(e === 'bounce' ? 'bounce' : e === 'pop' ? 'dash' : e === 'target' ? 'pickup' : e === 'miss' ? 'splash' : e === 'swing' ? 'blip' : 'blip'); if (e === 'pop') m.flash = 0.25; if (e === 'target') m.hitT = 0.3; } }
+    m.hitT = Math.max(0, (m.hitT || 0) - dt);
+    if (m.s.over) { m.res = MG.pbFinish(P(), m.s.score); m.phase = 'result'; m.t = 0; if (m.res.got.length || m.res.newBest) Audio8.sfx('level'); saveGame(true); } return; }
+  if (m.phase === 'result' && m.t > 0.5 && act) { Audio8.sfx('select'); leaveMini(); } }
+// --- drawing (all inside the free band between the stick and the action buttons) ---
+function fishIcon(x, y, col, s = 1, flip = false, dark = false) { const d = flip ? -1 : 1, c = dark ? '#3a3450' : col, o = '#1a1420'; x = Math.round(x); y = Math.round(y);
+  R(x - 6 * s, y - 3 * s, 12 * s, 7 * s, o); R(x - 5 * s, y - 2 * s, 10 * s, 5 * s, c); R(x + d * 5 * s - (d < 0 ? 3 * s : 0), y - 3 * s, 3 * s, 7 * s, o); R(x + d * 6 * s - (d < 0 ? 2 * s : 0), y - 2 * s, 2 * s, 5 * s, c);
+  if (!dark) { R(x - d * 3 * s - (d < 0 ? s : 0), y - s, s, s, o); R(x - 3 * s, y - 2 * s, 6 * s, s, '#ffffff55'); R(x - s, y + 3 * s, 3 * s, s, o); } }
+function drawFishScene(m, b, cx) { const bankY = VH - 40, SP = { shallows: [cx - 40, bankY - 22], pads: [cx + 30, bankY - 64], deep: [cx - 10, bankY - 106] };
+  R(0, 0, VW, VH, '#2f7fb0'); for (let i = 0; i < 18; i++) { const x = (i * 57 + G.t * (4 + (i % 3) * 3)) % (VW + 20) - 10, y = 14 + (i * 31) % (VH - 60); R(x, y, 8 + i % 4 * 3, 1, '#5fa8d0'); }
+  ctx.globalAlpha = 0.55; ctx.fillStyle = '#e8d8a0'; ctx.beginPath(); ctx.ellipse(SP.shallows[0], SP.shallows[1], 46, 14, 0, 0, 6.283); ctx.fill(); ctx.fillStyle = '#1d4f78'; ctx.beginPath(); ctx.ellipse(SP.deep[0], SP.deep[1], 58, 20, 0, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+  for (const [dx, dy] of [[-30, -6], [-8, 10], [18, -2], [40, 8], [4, -14]]) { const px = SP.pads[0] + dx, py = SP.pads[1] + dy; ctx.fillStyle = '#1a1420'; ctx.beginPath(); ctx.ellipse(px, py, 11, 5, 0, 0, 6.283); ctx.fill(); ctx.fillStyle = '#6fbf5a'; ctx.beginPath(); ctx.ellipse(px, py, 10, 4, 0, 0, 6.283); ctx.fill(); R(px - 1, py - 1, 4, 1, '#2f7fb0'); }
+  R(0, bankY, VW, VH - bankY, '#4f8f3c'); R(0, bankY, VW, 3, '#6aa04c'); for (let i = 0; i < 26; i++) R((i * 41) % VW, bankY + 8 + (i * 13) % 26, 2, 2, '#47833a');
+  const hx = cx - 70, hy = bankY + 18; ctx.drawImage(heroImg(), Math.round(hx - FORM_W / 2), Math.round(hy - FORM_H + 2));
+  const [bx0, by0] = SP[m.spot], bob = m.phase === 'hook' ? (Math.floor(G.t * 14) % 2) * 2 : Math.round(Math.sin(G.t * 3)), bx = Math.round(bx0), by = Math.round(by0 + bob + (m.phase === 'cast' ? -Math.max(0, 20 * (1 - m.t / 0.9)) : 0));
+  ctx.strokeStyle = '#f6e7c8'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx + 10, hy - FORM_H + 4); ctx.lineTo(bx, by); ctx.stroke(); R(hx + 8, hy - FORM_H + 3, 5, 2, '#8a5a30');
+  R(bx - 3, by - 4, 6, 6, '#1a1420'); R(bx - 2, by - 3, 4, 3, '#ff5f6d'); R(bx - 2, by, 4, 2, '#fff8e8');
+  if (m.phase === 'hook') { R(bx - 5, by - 22, 11, 13, '#1a1420'); R(bx - 4, by - 21, 9, 11, '#ffe066'); R(bx - 1, by - 19, 2, 5, '#1a1420'); R(bx - 1, by - 12, 2, 2, '#1a1420'); }
+  return { bx, by }; }
+function drawFish(m, b, cx, bw) { drawFishScene(m, b, cx); const w = Math.min(230, bw - 12), rl = m.phase === 'reel', lx = rl ? Math.round((b.x0 + b.x1 - 76) / 2) : cx, lw = rl ? Math.min(w, b.x1 - b.x0 - 84) : w; const spot = MG.SPOTS.find((s) => s.id === m.spot);
+  panel(lx - lw / 2, 4, lw, 16); text((rl ? '' : MG.NAMES.fishing + ': ') + spot.name + (m.assist ? ' (Assist)' : ''), lx, 9, '#ffe066', 7, 'center');
+  if (m.phase === 'cast' || m.phase === 'wait') { panel(cx - w / 2, 26, w, 16); text(m.phase === 'cast' ? 'Casting...' : 'Wait for a bite...  A: reel in only when it bites', cx, 31, '#fff8e8', 7, 'center'); }
+  if (m.phase === 'hook') { const bwid = Math.min(220, bw - 28), x = Math.round(cx - bwid / 2), y = 38; panel(cx - w / 2, 24, w, 40); text('A when the marker is in the green!', cx, 28, '#fff8e8', 7, 'center');
+    R(x, y, bwid, 12, '#1a1420'); const k = m.assist ? 1.45 : 1; for (const [e, col] of [[0.3, '#5cc8ff'], [0.15, '#ffe066'], [0.055, '#6fe08a']]) { const ww = Math.round(bwid * e * k * 2); R(Math.round(cx - ww / 2), y + 1, ww, 10, col); }
+    const mx = Math.round(x + bwid * m.pos); R(mx - 2, y - 3, 4, 18, '#1a1420'); R(mx - 1, y - 2, 2, 16, '#ffffff'); }
+  if (m.phase === 'reel') { const f = m.f, h = Math.min(140, VH - 84), y0 = 38, bx = b.x1 - 40, yy = (v) => Math.round(y0 + (1 - v) * h);
+    panel(bx - 26, y0 - 14, 70, h + 24); text('LINE', bx + 8, y0 - 9, '#cfc6e6', 7, 'center');
+    R(bx, y0, 16, h, '#1a1420'); R(bx + 1, y0 + 1, 14, h - 2, '#2b2440'); const zt = yy(f.c + f.hw), zb = yy(f.c - f.hw); R(bx + 1, zt, 14, zb - zt, f.inZone ? '#6fe08a' : '#3f8f5a');
+    fishIcon(bx - 14, (zt + zb) / 2, m.fish.col, 1, true); const my = yy(f.m); R(bx - 2, my - 3, 20, 6, '#1a1420'); R(bx - 1, my - 2, 18, 4, f.inZone ? '#ffe066' : '#fff8e8');
+    R(bx + 22, y0, 6, h, '#1a1420'); const ph = Math.round((h - 2) * f.prog); R(bx + 23, y0 + h - 1 - ph, 4, ph, f.prog > 0.66 ? '#9effa0' : f.prog > 0.33 ? '#ffe066' : '#ff8a6d');
+    panel(lx - lw / 2, 24, lw, 28); text('Hold A: lift the bobber', lx, 29, '#fff8e8', 7, 'center'); text('Let go: it sinks. Stay green!', lx, 40, '#e8c8e8', 7, 'center'); }
+  if (m.phase === 'result') { const r = m.res, pw = Math.min(250, bw - 10), ph = 64, x = Math.round(cx - pw / 2), y = Math.round(VH * 0.18); panel(x, y, pw, ph);
+    if (r.kind === 'catch') { fishIcon(x + 24, y + 24, r.fish.col, 3, false); text(r.fish.name + '!', x + 52, y + 8, '#ffe066', 8); text(MG.SPOTS.find((s) => s.id === r.fish.spot).name + '  -  ' + MG.TIERS[r.fish.tier].need, x + 52, y + 20, '#cfc6e6', 7);
+      text(r.first ? 'New in the journal!  +' + r.bones + ' bones' : 'Already in the journal  x' + P().mini.fish[r.fish.id], x + 52, y + 32, r.first ? '#9effa0' : '#fff8e8', 7); text('Journal ' + r.count + '/' + MG.FISH_TOTAL, x + 52, y + 44, '#fff8e8', 7); }
+    else { const ls = wrap(r.msg, pw - 20); ls.forEach((l, i) => text(l, cx, y + 10 + i * 10, '#fff8e8', 7, 'center')); }
+    if (m.t > 0.5) text('A: back to the spots', cx, y + ph - 11, '#e8e0ff', 7, 'center'); } }
+function drawJournal(m, b, cx, bw) { R(0, 0, VW, VH, '#1d3a5a'); const pw = Math.min(bw - 4, 360), ph = Math.min(VH - 8, 178), x = Math.round(cx - pw / 2), y = Math.round((VH - ph) / 2), p = P(), cw = Math.floor((pw - 12) / 3); panel(x, y, pw, ph);
+  text(MG.NAMES.journal + '   ' + MG.caughtCount(p) + '/' + MG.FISH_TOTAL, cx, y + 7, '#ffe066', 8, 'center');
+  MG.SPOTS.forEach((s, i) => { const sx = x + 6 + i * cw; text(s.name, sx + cw / 2, y + 20, '#8ad8ff', 7, 'center');
+    MG.spotFish(s.id).forEach((f, j) => { const got = p.mini.fish[f.id], fy = y + 32 + j * 40; R(sx + 1, fy - 2, cw - 2, 38, got ? '#3a3560' : '#2b2440'); fishIcon(sx + cw / 2, fy + 8, f.col, 2, false, !got);
+      text(got ? f.name : '???', sx + cw / 2, fy + 19, got ? '#fff8e8' : '#8a84a0', 7, 'center'); text(got ? 'x' + got : 'Needs: ' + MG.TIERS[f.tier].need, sx + cw / 2, fy + 28, got ? '#9effa0' : '#c8b8e8', 7, 'center'); }); });
+  text('A: close', cx, y + ph - 11, '#e8e0ff', 7, 'center'); }
+function drawBall(m, b, cx, bw) { R(0, 0, VW, VH, '#1d3a5a'); const s = m.s, k = Math.min((bw - 16) / 200, (VH - 58) / 120), aw = Math.round(200 * k), ah = Math.round(120 * k), ax = Math.round(cx - aw / 2), ay = 26, X = (u) => Math.round(ax + u * k), Y = (v) => Math.round(ay + v * k);
+  R(ax - 2, ay - 2, aw + 4, ah + 4, '#1a1420'); R(ax, ay, aw, ah, '#2f7fb0'); for (let i = 0; i < 9; i++) R(ax + (i * 37 + G.t * 6 * (1 + i % 3)) % aw, ay + 8 + (i * 29) % (ah - 12), 8, 1, '#5fa8d0');
+  for (const g of s.targets) if (g.on) { const x = X(g.x), y = Y(g.y), r = Math.max(5, Math.round(7 * k)); ctx.fillStyle = '#1a1420'; ctx.beginPath(); ctx.arc(x, y, r + 1, 0, 6.283); ctx.fill(); ctx.fillStyle = '#ff9ad8'; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.arc(x, y, r * 0.4, 0, 6.283); ctx.fill(); }
+  const pw = Math.round(s.padW * k), px = X(s.pad) - (pw >> 1), py = Y(108); ctx.fillStyle = '#1a1420'; ctx.beginPath(); ctx.ellipse(px + pw / 2, py + 3, pw / 2 + 1, 5, 0, 0, 6.283); ctx.fill(); ctx.fillStyle = '#6fbf5a'; ctx.beginPath(); ctx.ellipse(px + pw / 2, py + 3, pw / 2, 4, 0, 0, 6.283); ctx.fill(); R(px + pw / 2, py - 1, 3, 3, '#2f7fb0'); R(px + 3, py, pw - 8, 1, '#9be07a');
+  if (m.flash > 0) { ctx.globalAlpha = m.flash * 3; ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px + pw / 2, py + 3, pw / 2 + 5, 8, 0, 0, 6.283); ctx.stroke(); ctx.globalAlpha = 1; }
+  if (s.serve <= 0 && s.y < MG_PBH_DRAW) { const bx = X(s.x), by = Y(s.y), r = Math.max(3, Math.round(4 * k)); ctx.fillStyle = '#1a1420'; ctx.beginPath(); ctx.arc(bx, by, r + 1, 0, 6.283); ctx.fill(); ctx.fillStyle = '#fff8e8'; ctx.beginPath(); ctx.arc(bx, by, r, 0, 6.283); ctx.fill(); R(bx - 1, by - 2, 2, 2, '#8ad8ff'); }
+  const pwid = Math.min(bw - 4, aw + 4); panel(cx - pwid / 2, 2, pwid, 20); text('Score ' + s.score, ax + 4, 8, '#ffe066', 8); text('Time ' + Math.ceil(s.left), cx, 8, '#fff8e8', 8, 'center'); text('Splash ' + s.misses + '/3' + (m.assist ? ' A' : ''), ax + aw - 4, 8, s.misses ? '#ff8a6d' : '#cfc6e6', 7, 'right');
+  if (m.phase === 'ready') { const w = Math.min(aw - 10, 250); panel(cx - w / 2, ay + 24, w, 54); text('Stick: slide the pad', cx, ay + 30, '#fff8e8', 7, 'center'); text('A just before landing: POP (+2)', cx, ay + 41, '#fff8e8', 7, 'center'); text('Pink blossoms: +5', cx, ay + 52, '#ff9ad8', 7, 'center'); text('Press A to start', cx, ay + 65, '#ffe066', 7, 'center'); }
+  if (m.phase === 'result') { const r = m.res, w = Math.min(aw - 10, 250), y = ay + 14, rows = 3 + r.got.length; panel(cx - w / 2, y, w, 30 + rows * 11); text('Time!  Score ' + r.score, cx, y + 7, '#ffe066', 9, 'center'); text(r.newBest ? 'New best!' : 'Best ' + r.best, cx, y + 20, r.newBest ? '#9effa0' : '#fff8e8', 7, 'center');
+    let yy = y + 31; for (const g of r.got) { text(g.name + '  +' + g.bones + ' bones', cx, yy, '#9effa0', 7, 'center'); yy += 11; } text(s.bounces + ' bounces, ' + s.pops + ' pops, ' + s.hits + ' blossoms', cx, yy, '#cfc6e6', 7, 'center'); text('A: back', cx, yy + 11, '#e8e0ff', 7, 'center'); } }
+const MG_PBH_DRAW = 125;
+function drawMini() { const m = G.mini; if (!m) return; const b = miniBand(), cx = Math.round((b.x0 + b.x1) / 2), bw = b.x1 - b.x0; if (m.kind === 'fish') drawFish(m, b, cx, bw); else if (m.kind === 'ball') drawBall(m, b, cx, bw); else drawJournal(m, b, cx, bw); }
+G.MG = MG; G.fishMenu = fishMenu; G.pbMenu = pbMenu; G.openJournal = openJournal; G.startFish = startFish; G.startBall = startBall; G.leaveMini = leaveMini; G.mgOk = MGok;
+
 function finishRun() {
   const r = G.run, ms = Math.round(performance.now() - r.t0), board = r.mode, n = G.net; G.posted = '';
   K.postRun(ms, r.deaths).then((p) => { if (p) G.posted = p.ok ? `Posted score ${p.score} to the prize board` : 'Prize board: ' + p.reason; }).catch((e) => { G.posted = 'Prize board: ' + e.message; });
@@ -1001,6 +1098,7 @@ function update(dt) {
   if (G.dialog) return updateDialog(dt);
   if (G.state === 'wish') return updateWish(dt);
   if (G.state === 'cut') return updateCut(dt);
+  if (G.state === 'mini') return updateMini(dt);
   if (G.state !== 'play') return;
   if (pressed.quest && questOn()) return questLog();
   if (pressed.map && questOn()) return questMap();
@@ -1313,7 +1411,7 @@ function drawTitle() {
 }
 function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-  if (G.state === 'title') drawTitle(); else { drawWorld(); if (G.menu?.title !== 'Cosmetic Shop' && !G.menu?.hideHud) drawHUD(); }
+  if (G.state === 'title') drawTitle(); else if (G.state === 'mini') drawMini(); else { drawWorld(); if (G.menu?.title !== 'Cosmetic Shop' && !G.menu?.hideHud) drawHUD(); }
   if (G.banner) { const a = Math.min(1, G.banner.t * 2); ctx.globalAlpha = a; const w = Math.min(VW - 20, G.banner.text.length * 7 + 30); panel((VW - w) / 2, VH * 0.2, w, 20); text(G.banner.text, VW / 2, VH * 0.2 + 6, '#ffe066', 9, 'center'); ctx.globalAlpha = 1; }
   if (G.dialog) drawDialog();
   if (G.menu) drawMenu(); else G._dom = null;

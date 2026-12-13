@@ -93,6 +93,7 @@ const SFX = {
   level: (t) => [523, 659, 784, 1047].forEach((f, i) => tone('square', f, t + i * 0.09, 0.2, 0.2, sfxG)),
   pickup: (t) => { tone('square', 880, t, 0.07, 0.2, sfxG); tone('square', 1320, t + 0.07, 0.12, 0.2, sfxG); },
   orb: (t) => [784, 988, 1175, 1568, 1976].forEach((f, i) => tone('triangle', f, t + i * 0.07, 0.3, 0.25, sfxG)),
+  splash: (t) => hiss(t, 0.2, 0.3, 1800, sfxG), bounce: (t) => tone('triangle', 420, t, 0.09, 0.3, sfxG, 640), bite: (t) => { tone('square', 880, t, 0.06, 0.2, sfxG); tone('square', 880, t + 0.11, 0.06, 0.2, sfxG); },
   blip: (t) => tone('square', 1400, t, 0.025, 0.05, sfxG), select: (t) => tone('square', 660, t, 0.06, 0.2, sfxG), die: (t) => tone('sawtooth', 400, t, 0.4, 0.3, sfxG, 50),
   roar: (t) => { // Unleash: a dog's howl (sine glide up, hold with vibrato, fall off) + soft chime. Key 'roar' kept.
     const o = ctx.createOscillator(), g = ctx.createGain(), v = ctx.createOscillator(), vg = ctx.createGain(); o.type = 'triangle';

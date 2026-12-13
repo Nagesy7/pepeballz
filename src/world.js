@@ -28,6 +28,8 @@ function village() {
   a.npcs.push({ id: 'pup', coat: 'tan', eq: { hat: 'cap_red' }, x: 9, y: 12, face: 'down', name: 'Pip' });
   a.npcs.push({ id: 'rin', coat: 'cream', eq: { top: 'jacket_black', bottom: 'jeans_ripped', feet: 'sneakers_red', eyes: 'gold_shades' }, x: 23, y: 24, face: 'down', name: 'Rin (inventor pup)' });
   a.npcs.push({ id: 'tomo', coat: 'dark', eq: { top: 'suit_navy', bottom: 'slacks_navy', feet: 'loafers', neck: 'tie_red' }, x: 11, y: 24.5, face: 'down', name: 'Old Tomo' });
+  a.npcs.push({ id: 'nori', coat: 'cream', eq: { top: 'hawaiian', bottom: 'chinos', feet: 'sneakers_red', hat: 'cap_red' }, x: 14.5, y: 26.5, face: 'up', name: 'Angler Nori' });
+  a.npcs.push({ id: 'pebble', coat: 'golden', eq: { top: 'jacket_black', bottom: 'jeans_ripped', feet: 'sneakers_gold' }, x: 17.5, y: 21.5, face: 'left', name: 'Coach Pebble' });
   a.pickups.push({ key: 'treat_v1', kind: 'treat', x: 36, y: 3 }, { key: 'treat_v2', kind: 'treat', x: 3, y: 27 }, { key: 'orb2', kind: 'orb', n: 2, x: 35, y: 26 }, { key: 'v_bone1', kind: 'item', id: 'bone', x: 3, y: 3 });
   return a;
 }
