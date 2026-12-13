@@ -38,10 +38,10 @@ const browser = await chromium.launch();
   check('title: D-pad moves the menu cursor', sel1 !== sel0 && (await S(page)).sel === sel0);
   await page.evaluate(() => window.__axes(0, 0.95)); await page.waitForTimeout(120); await page.evaluate(() => window.__axes(0, 0)); await page.waitForTimeout(80);
   check('title: left stick also navigates', (await S(page)).sel !== sel0); await btn(page, B.UP);
-  // Pond Network > Pond Shop
+  // Pond Network > Cosmetic Shop
   check('title: navigate to Pond Network', await navTo(page, /Pond Network/)); await btn(page, B.A); await page.waitForTimeout(150); check('pad A opens Pond Network', (await S(page)).menu === 'Pond Network');
-  check('Pond Shop reachable by pad', await navTo(page, /Pond Shop/)); await btn(page, B.A); await page.waitForTimeout(150); check('pad A opens Pond Shop', (await S(page)).menu === 'Pond Shop');
-  await btn(page, B.B); await page.waitForTimeout(100); check('pad B backs out of Pond Shop', (await S(page)).menu === 'Pond Network'); await btn(page, B.B); await page.waitForTimeout(100);
+  check('Cosmetic Shop reachable by pad', await navTo(page, /Cosmetic Shop/)); await btn(page, B.A); await page.waitForTimeout(150); check('pad A opens Cosmetic Shop', (await S(page)).menu === 'Cosmetic Shop');
+  await btn(page, B.B); await page.waitForTimeout(100); check('pad B backs out of Cosmetic Shop', (await S(page)).menu === 'Pond Network'); await btn(page, B.B); await page.waitForTimeout(100);
   // new game + dialog
   await navTo(page, /New Game/); await btn(page, B.A); await page.waitForTimeout(300); check('pad A starts a new game (dialog)', (await S(page)).dialog);
   for (let i = 0; i < 40 && (await S(page)).dialog; i++) await btn(page, B.A, 40); check('pad A advances + closes dialogs', !(await S(page)).dialog);

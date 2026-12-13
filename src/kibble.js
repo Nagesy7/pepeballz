@@ -2,7 +2,7 @@
 // $KIBBLE mint is set); SimWallet + local ledger ONLY in demo mode (?demo=1), clearly labelled.
 // Patterns and fee math follow Inu Verse src/mall.js + src/leaderboards.js:
 //   amounts are integer micro-KIBBLE (1 KIBBLE = 1,000,000 u, "millionths") so every split is exact.
-//   2% fee on Pond Shop purchases: 1% treasury (OWNER_WALLET), 0.25% daily, 0.5% weekly, 0.25% monthly pool.
+//   2% fee on Cosmetic Shop purchases: 1% treasury (OWNER_WALLET), 0.25% daily, 0.5% weekly, 0.25% monthly pool.
 // Prize pools are paid by leaderboard RANK only. No random draws, no wagering, no paid entry.
 // Bones are the free in-game currency (healing, upgrades) and are never convertible to KIBBLE.
 // Purchases and holder tiers only unlock cosmetics; nothing here touches combat stats.
@@ -104,7 +104,7 @@ export const COSMETICS = {
   // Season sets (limited per saga chapter)
   s1_cap: { kind: 'outfit', name: 'Fang Peak Climber', equip: { top: 'jacket_black', bottom: 'chinos', feet: 'sneakers_red', hat: 'cap_red' }, season: 'ch1', shop: 50000 },
   s1_aura: { kind: 'aura', name: 'Catnip Pink Aura', color: '#ff8fc8', season: 'ch1', shop: 40000 },
-  // Pond Shop exclusives (bought, never tier-gated)
+  // Cosmetic Shop exclusives (bought, never tier-gated)
   aura_frog: { kind: 'aura', name: 'Lilypad Glow', color: '#58c45a', shop: 60000 }, beam_rainbow: { kind: 'beam', name: 'Rainbow Ripple', color: 'rainbow', shop: 95000 },
   outfit_tux: { kind: 'outfit', name: 'Pond Night Tux', equip: { top: 'tux_black', bottom: 'slacks_black', feet: 'loafers', neck: 'bowtie' }, shop: 120000 },
   title_wish: { kind: 'title', name: 'Friend of Pondo', shop: 30000 },

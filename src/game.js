@@ -14,6 +14,8 @@ import * as PW from './powers.js'; import * as GP from './gamepad.js';
 import * as ST from './settings.js';
 import * as SH from './shop.js';
 import * as GD from './guide.js';
+import * as TU from './tutorial.js';
+import * as TC from './touch.js';
 import { createAmbient, createPerf, nightFactor } from './ambient.js';
 document.title = GAME_FULL_TITLE;
 { const a = document.getElementById('vaultLink'); if (a) { a.href = K.VAULT_URL; a.innerHTML = `<b>${K.VAULT_NAME}</b> ${K.VAULT_SHORT} <u>View on Solscan ↗</u>`; a.title = K.OWNER_WALLET; } }
@@ -58,7 +60,7 @@ function queueGuide(id) { // show now if safe, else wait until between actions (
   G.guideQ = id;
 }
 function flushGuideQueue() {
-  const id = G.guideQ; if (!id || G.guide || G.menu || G.dialog || G.state !== 'play' || G.mode !== 'story') return;
+  const id = G.guideQ; if (!id || G.tut || G.guide || G.menu || G.dialog || G.state !== 'play' || G.mode !== 'story') return;
   // avoid popping over a live boss intro / active boss fight mid-hop; banners are fine (we pause under the tip)
   if (G.boss && G.boss.st !== 'down') return;
   G.guideQ = null; showGuideTip(id);
@@ -80,6 +82,41 @@ function maybeGuideCollar(fromTier, toTier) {
   els.ok?.addEventListener('click', (e) => { e.preventDefault(); dismissGuide(false); });
   els.skip?.addEventListener('click', (e) => { e.preventDefault(); dismissGuide(true); }); }
 
+// ---- first-3-minutes tutorial (coach card; story mode only; once per device; skippable) ----
+const coachEls = () => ({ box: $id('coach'), step: $id('coachStep'), title: $id('coachTitle'), body: $id('coachBody'), next: $id('coachNext'), skip: $id('coachSkip') });
+const inputKind = () => (padOn() ? 'pad' : document.body.classList.contains('touch') ? 'touch' : 'keys');
+function hideCoach() { const { box } = coachEls(); if (!box) return; box.classList.remove('on'); box.hidden = true; G.coachKey = ''; }
+function startTutorial() { // called from the title menu's New Game only (never Continue, never prize runs)
+  if (G.mode !== 'story' || !TU.shouldStart(STORE)) return false;
+  G.tut = TU.create(); G.tutPos = null; return true;
+}
+function endTutorial(skipped) {
+  if (!G.tut) return; TU.markDone(STORE); G.tut = null; hideCoach();
+  toast(skipped ? TU.COPY.skipped : TU.COPY.done, skipped ? 2 : 4.5); if (!skipped) Audio8.sfx('level');
+}
+const tutNote = (ev, n = 1) => { if (G.tut && G.mode === 'story') TU.note(G.tut, ev, n); };
+function syncCoach() {
+  const t = G.tut, els = coachEls(); if (!els.box) return;
+  const show = !!t && G.mode === 'story' && G.state === 'play' && !G.menu && !G.dialog && !G.guide && !G.fadeTo && !G.boss;
+  if (!show) { if (els.box.classList.contains('on')) { els.box.classList.remove('on'); els.box.hidden = true; } return; }
+  const kind = inputKind(), step = TU.current(t), key = step + '|' + kind + '|' + (PAD.kind || '');
+  if (key !== G.coachKey) { G.coachKey = key; const gl = GP.GLYPHS[PAD.kind || 'generic'];
+    els.step.textContent = `${t.i + 1}/${TU.STEPS.length}`; els.title.textContent = TU.COPY.steps[step].title; els.body.textContent = TU.text(step, kind, gl);
+    els.next.textContent = t.i === TU.STEPS.length - 1 ? 'Done' : TU.COPY.next; els.skip.textContent = TU.COPY.skip + (kind === 'keys' ? ' (T)' : ''); }
+  els.box.hidden = false; els.box.classList.add('on');
+}
+function updateTutorial(dt) {
+  const t = G.tut; if (!t) return;
+  if (G.mode !== 'story') { G.tut = null; hideCoach(); return; }
+  if (G.state !== 'play' || G.menu || G.dialog || G.guide) { G.tutPos = null; return; }
+  if (pressed.tut) return endTutorial(true);
+  if (G.tutPos) { const d = Math.hypot(pl.x - G.tutPos.x, pl.y - G.tutPos.y); if (d > 0 && d < 40) tutNote('move', d); } G.tutPos = { x: pl.x, y: pl.y };
+  const r = TU.step(t, dt); if (r === 'finish') endTutorial(false); else if (r === 'next') Audio8.sfx('select');
+}
+{ const els = coachEls();
+  els.next?.addEventListener('click', (e) => { e.preventDefault(); if (G.tut && TU.advance(G.tut) === 'finish') endTutorial(false); else syncCoach(); });
+  els.skip?.addEventListener('click', (e) => { e.preventDefault(); endTutorial(true); }); }
+
 const cv = document.getElementById('game'), ctx = cv.getContext('2d');
 const A = buildArt(), W = buildWorld();
 const DIRS = ['down', 'up', 'left', 'right'], DV = [[0, 1], [0, -1], [-1, 0], [1, 0]];
@@ -89,14 +126,14 @@ let VW = 400, VH = 240, SCALE = 2, DPR = 1;
 // ---------------- input ----------------
 const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   KeyJ: 'atk', KeyZ: 'atk', KeyK: 'blast', KeyX: 'blast', KeyL: 'charge', KeyC: 'charge', Space: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash',
-  KeyQ: 'ascend', KeyV: 'ascend', Enter: 'menu', Escape: 'back', KeyM: 'mute', KeyE: 'power', KeyB: 'power', KeyR: 'swap' };
+  KeyQ: 'ascend', KeyV: 'ascend', Enter: 'menu', Escape: 'back', KeyM: 'mute', KeyE: 'power', KeyB: 'power', KeyR: 'swap', KeyT: 'tut' };
 const held = {}, pressed = {}; const stick = { x: 0, y: 0 };
 const press = (a) => { if (!held[a]) pressed[a] = true; held[a] = true; Audio8.unlock(); };
 const release = (a) => { held[a] = false; };
 const kbHeld = {}; // keyboard-held actions, so a pad release never cancels a key that is still down (and vice versa)
 addEventListener('keydown', (e) => { const a = KEYMAP[e.code]; if (a) { e.preventDefault(); kbHeld[a] = true; PAD.active = false; press(a); } });
 addEventListener('keyup', (e) => { const a = KEYMAP[e.code]; if (a) { kbHeld[a] = false; if (!PAD.held[a]) release(a); } });
-addEventListener('blur', () => { for (const k in held) held[k] = false; });
+addEventListener('blur', () => { for (const k in held) held[k] = false; for (const k in kbHeld) kbHeld[k] = false; resetTouch(); });
 const ok = () => pressed.atk || pressed.menu || pressed.dash, back = () => pressed.blast || pressed.back;
 function moveVec() {
   let x = (held.right ? 1 : 0) - (held.left ? 1 : 0) + stick.x + padStick.x, y = (held.down ? 1 : 0) - (held.up ? 1 : 0) + stick.y + padStick.y;
@@ -147,17 +184,26 @@ addEventListener('pointerdown', () => { PAD.active = false; }, { capture: true, 
 
 // touch: thumb stick + buttons (DOM overlay)
 const touchUI = document.getElementById('touch');
+let resetTouch = () => {}; // set by setupTouch: drops every held touch input (stick + buttons)
 function setupTouch() {
-  const base = document.getElementById('stick'), knob = document.getElementById('knob'); let sid = null, cx = 0, cy = 0;
-  const upd = (e) => { const r = base.getBoundingClientRect(), R = r.width / 2; let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const m = Math.hypot(dx, dy); if (m > R) { dx *= R / m; dy *= R / m; }
-    knob.style.transform = `translate(${dx}px,${dy}px)`; const nx = dx / R, ny = dy / R, mm = Math.hypot(nx, ny); stick.x = mm < 0.2 ? 0 : nx; stick.y = mm < 0.2 ? 0 : ny; };
-  base.addEventListener('pointerdown', (e) => { sid = e.pointerId; base.setPointerCapture(sid); upd(e); Audio8.unlock(); e.preventDefault(); });
+  const base = document.getElementById('stick'), knob = document.getElementById('knob'); let sid = null; const btnHeld = new Map(); // pointerId -> button
+  const upd = (e) => { const r = base.getBoundingClientRect(), R = r.width / 2, k = r.width / (base.offsetWidth || r.width); // k: CSS scale on short phones
+    const v = TC.stickVec(e.clientX - (r.left + R), e.clientY - (r.top + R), R); knob.style.transform = `translate(${v.knobX / k}px,${v.knobY / k}px)`; stick.x = v.x; stick.y = v.y; };
+  base.addEventListener('pointerdown', (e) => { if (sid !== null && base.hasPointerCapture?.(sid)) return; // a second finger on the stick is ignored
+    sid = e.pointerId; try { base.setPointerCapture(sid); } catch {} upd(e); Audio8.unlock(); e.preventDefault(); });
   base.addEventListener('pointermove', (e) => { if (e.pointerId === sid) upd(e); });
   const end = (e) => { if (e.pointerId !== sid) return; sid = null; stick.x = stick.y = 0; knob.style.transform = ''; };
-  base.addEventListener('pointerup', end); base.addEventListener('pointercancel', end);
+  base.addEventListener('pointerup', end); base.addEventListener('pointercancel', end); base.addEventListener('lostpointercapture', end);
   for (const b of document.querySelectorAll('[data-act]')) { const a = b.dataset.act;
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('on'); press(a); if (navigator.vibrate) try { navigator.vibrate(a === 'atk' ? 6 : 10); } catch {} });
-    const up = () => { b.classList.remove('on'); release(a); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up); }
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} btnHeld.set(e.pointerId, b); b.classList.add('on'); press(a); if (navigator.vibrate) try { navigator.vibrate(a === 'atk' ? 6 : 10); } catch {} });
+    const up = (e) => { if (e?.pointerId != null) btnHeld.delete(e.pointerId); if ([...btnHeld.values()].includes(b)) return; b.classList.remove('on'); if (!kbHeld[a] && !PAD.held[a]) release(a); };
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up); }
+  // stuck-input guard: if the page loses focus / is hidden / rotates / the OS cancels the touches, no finger is down any more
+  resetTouch = () => { sid = null; stick.x = stick.y = 0; knob.style.transform = ''; btnHeld.clear();
+    for (const b of document.querySelectorAll('[data-act]')) { b.classList.remove('on'); const a = b.dataset.act; if (!kbHeld[a] && !PAD.held[a]) release(a); } };
+  addEventListener('pagehide', resetTouch); addEventListener('orientationchange', resetTouch);
+  document.addEventListener('touchcancel', (e) => { if (!e.touches || e.touches.length === 0) resetTouch(); }, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetTouch(); });
   addEventListener('touchstart', () => document.body.classList.add('touch'), { passive: true, once: true });
   if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
   for (const ev of ['touchmove', 'gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
@@ -250,7 +296,7 @@ function spawnPowerup(id, x, y, t = 15) { const d = { id: id || PW.pickPowerup()
 G.spawnPowerup = spawnPowerup;
 function newGame() { G.mode = 'story'; G.p = C.init(C.newPlayer()); PW.ensure(G.p); G.pu = {}; G.cds = {}; pl.stage = 0; Object.assign(pl, { inv: 0, dir: 0 }); enterArea('village', 20.5, 18); G.state = 'play';
   say([['Elder Hachi', 'Woof! Wake up, pup. Cate the Catnip Queen crept down from Fang Peak last night and pawed off with the pack\'s kibble stash.'], ['Elder Hachi', 'Come see me by the old pond basin, north of the square.']]); }
-function continueGame() { const p = C.load(STORE); if (!p) return newGame(); G.mode = 'story'; G.p = p; PW.ensure(p); G.pu = {}; G.cds = {}; enterArea(p.area, p.x / TILE, p.y / TILE); G.state = 'play'; checkPowerUnlocks(); toast('Welcome back, Shiba. Woof!'); }
+function continueGame() { const p = C.load(STORE); if (!p) return newGame(); TU.markDone(STORE); /* a returning player never needs the first-run tutorial */ G.mode = 'story'; G.p = p; PW.ensure(p); G.pu = {}; G.cds = {}; enterArea(p.area, p.x / TILE, p.y / TILE); G.state = 'play'; checkPowerUnlocks(); toast('Welcome back, Shiba. Woof!'); }
 
 // ---------------- dialog (typewriter) ----------------
 function say(lines, done) { G.dialog = { lines, i: 0, ch: 0, done }; }
@@ -274,11 +320,12 @@ function updateMenu(dt) {
   else if (back()) { if (m.noBack) return; Audio8.sfx('blip'); m.onBack ? m.onBack() : closeMenu(); }
 }
 function pauseMenu() {
+  tutNote('menu');
   openMenu({ title: 'Menu', items: () => [
     { label: 'Items', act: itemsMenu }, { label: `Stats${P().points ? ` (+${P().points})` : ''}`, act: statsMenu },
     { label: 'Pond Network', act: networkMenu }, { label: G.mode === 'story' ? 'Save game' : 'Abandon run', act: () => { if (G.mode === 'story') { saveGame(); closeMenu(); } else { G.menu = null; endRun(false); } } },
     ...(G.mode === 'story' ? [{ label: `Powers${PW.ensure(P()).eq ? ': ' + PW.ABILITIES[P().powers.eq].name : ''}${GD.badgeOn(STORE) ? ' *' : ''}`, act: powersMenu }] : []),
-    { label: 'Daily & recent runs', act: dailyMenu }, { label: 'Sound & feel', act: settingsMenu }, { label: 'Close', act: closeMenu },
+    { label: 'Daily & recent runs', act: dailyMenu }, { label: 'Sound & feel', act: settingsMenu }, ...(G.tut ? [{ label: TU.COPY.skipMenu, sub: 'Hides the quick-start tips', act: () => { endTutorial(true); closeMenu(); } }] : []), { label: 'Close', act: closeMenu },
     { label: 'Shop', dom: 'shopLink', sub: SH.COPY.shopTitle, act: () => $id('shopLink')?.click() } ] }); // last item (spec); opens kibbleinu.com in a new tab
 }
 function settingsMenu() {
@@ -367,7 +414,7 @@ const TALK = {
     say([['Elder Hachi', `You carry ${P().orbs.length} of ${C.LILY_COUNT} Pond Lilies. East to the woods, north to the peak.`]]); },
   akita: () => say([['Akita Ren', 'Feel that hum in your fur? That is Unleash. Press Q or the ▲ button and let your coat glow.'], ['Akita Ren', 'You hit harder and take less, but it burns energy fast. Hold C to rest and catch your breath.']]),
   kai: () => say([['Kai', 'Tap J three times for a full combo. The third hit sends foes flying.'], ['Kai', 'K lets out a Howl Wave. Howl right after resting for a big one. Space dashes through attacks.']]),
-  merchant: () => say([['Biscuit Bram', 'Fresh biscuits! Bones only. Cate\'s tabby kits drop them when you bonk them.'], ['Biscuit Bram', 'Fancy coats and auras? Rin\'s Pond Shop takes $KIBBLE. Cosmetic only, every pup plays fair.']], shopMenu),
+  merchant: () => say([['Biscuit Bram', 'Fresh biscuits! Bones only. Cate\'s tabby kits drop them when you bonk them.'], ['Biscuit Bram', 'Fancy coats and auras? Rin\'s Cosmetic Shop takes $KIBBLE. Cosmetic only, every pup plays fair.']], shopMenu),
   pup: () => say([['Pip', 'Arf! When I grow up I want to Unleash too! My tail already glows a little. Probably.']]),
   rin: () => { const f = P().flags; const lines = [['Rin', 'I built a Pond Network terminal! Weekly lily hunts, a Cate boss rush, leaderboards...'], ['Rin', '$KIBBLE is live now: connect Phantom up top! Prizes go by rank, never by luck, and entry is free.']];
     if (!f.rinGift) { lines.push(['Rin', 'Here, take some Lily Tea for the road.']); return say(lines, () => { f.rinGift = true; C.addItem(P(), 'tea', 2); Audio8.sfx('pickup'); toast('Got Lily Tea x2'); networkMenu(); }); }
@@ -503,10 +550,10 @@ function updatePlayer(dt) {
   // dash
   if (pressed.dash && pl.dashCD <= 0 && !pl.charge) { pl.dash = 0.18; pl.dashCD = 0.45; Audio8.sfx('dash'); dust(pl.x, pl.y, 4); if (mx || my) pl.dir = Math.abs(mx) > Math.abs(my) ? (mx < 0 ? 2 : 3) : (my < 0 ? 1 : 0); }
   // attack / talk
-  if (pressed.atk && !pl.charge) { if (pl.atk <= 0 && !tryInteract()) { pl.combo = pl.comboT > 0 ? (pl.combo + 1) % 3 : 0; pl.atk = pl.combo === 2 ? 0.3 : 0.2; pl.hitDone = false; pl.comboT = pl.atk + 0.35; Audio8.sfx('swing'); } }
+  if (pressed.atk && !pl.charge) { if (pl.atk <= 0 && !tryInteract()) { pl.combo = pl.comboT > 0 ? (pl.combo + 1) % 3 : 0; pl.atk = pl.combo === 2 ? 0.3 : 0.2; pl.hitDone = false; pl.comboT = pl.atk + 0.35; Audio8.sfx('swing'); tutNote('attack'); } }
   if (pressed.blast && !pl.charge && pl.blastCD <= 0) { const cost = 14; if (p.energy >= cost) { p.energy -= cost; const charged = pl.chargeT > 0; pl.blastCD = 0.35; const [fx, fy] = DV[pl.dir];
       G.shots.push({ x: pl.x + fx * 10, y: pl.y - 12 + fy * 6, vx: fx * 240, vy: fy * 240, r: charged ? 7 : 4, dmg: C.attackDamage(p, 'blast', { charged, stage: pl.stage }), mine: true, t: 1.2, col: beamColor(), big: charged });
-      Audio8.sfx('blast'); pl.chargeT = 0; pl.beamT = 0.28; } else toast('Not enough energy (hold C to rest)'); }
+      Audio8.sfx('blast'); pl.chargeT = 0; pl.beamT = 0.28; tutNote('special'); } else toast('Not enough energy (hold C to rest)'); }
   // movement
   const zoom = powersOn() && PW.has(G.pu, 'zoomies'); let spd = 78 * [1, 1.25, 1.35, 1.45][pl.stage] * (zoom ? G.pu.zoomies.speed || PW.POWERUPS.zoomies.speed : 1);
   if (zoom && pl.moving && Math.random() < 0.35) dust(pl.x, pl.y, 1);
@@ -589,8 +636,8 @@ function updatePickups(dt = 1 / 60) {
   G.puDrops = G.puDrops.filter((d) => d.t > 0);
   for (const it of G.area.pickups) { if (G.mode !== 'story') break; if (p.flags['got_' + it.key]) continue;
     if (Math.hypot(it.x * TILE - pl.x, it.y * TILE - pl.y) < 12) { p.flags['got_' + it.key] = true;
-      if (it.kind === 'orb') giveOrb(it.n); else { C.addItem(p, it.id); Audio8.sfx('pickup'); toast(`Found ${C.ITEMS[it.id].name}`); } saveGame(true); } }
-  for (const d of G.drops) { d.t -= dt; if (Math.hypot(d.x - pl.x, d.y - pl.y) < 12 && G.mode === 'story') { d.t = 0; C.addItem(p, d.id); Audio8.sfx('pickup'); toast('Bone Biscuit!'); } }
+      tutNote('pickup'); if (it.kind === 'orb') giveOrb(it.n); else { C.addItem(p, it.id); Audio8.sfx('pickup'); toast(`Found ${C.ITEMS[it.id].name}`); } saveGame(true); } }
+  for (const d of G.drops) { d.t -= dt; if (Math.hypot(d.x - pl.x, d.y - pl.y) < 12 && G.mode === 'story') { d.t = 0; tutNote('pickup'); C.addItem(p, d.id); Audio8.sfx('pickup'); toast('Bone Biscuit!'); } }
   G.drops = G.drops.filter((d) => d.t > 0);
   if (G.mode === 'hunt') for (const o of G.hunt.orbs) if (o.area === G.area.id && !G.hunt.got.includes(o.id) && Math.hypot(o.x * TILE - pl.x, o.y * TILE - pl.y) < 12) { G.hunt.got.push(o.id); K.contribute(G.root, 'hunt_orbs', 'you'); Audio8.sfx('orb'); G.banner = { text: `Hunt lily ${G.hunt.got.length}/${C.LILY_COUNT}`, t: 2 }; }
 }
@@ -614,7 +661,7 @@ const STD_BUILD = () => { const p = C.newPlayer(); p.level = 6; p.stats = { str:
 let storySave = null;
 function startRun(mode) {
   storySave = G.p ? JSON.parse(JSON.stringify(G.p)) : null; if (G.mode === 'story' && G.p) saveGame(true);
-  hideGuideTip(); G.guideQ = null; // prize runs: no power guide (powers are off)
+  hideGuideTip(); G.guideQ = null; G.tut = null; hideCoach(); // prize runs: no power guide (powers are off)
   const p = STD_BUILD(); p.cosmetics = { ...(storySave?.cosmetics || G.net.cos || p.cosmetics) }; p.lookTier = storySave ? PW.collarTier(storySave) : 0; G.p = p; G.mode = mode; G.menu = null; G.state = 'play'; G.pu = {}; G.cds = {};
   G.run = { mode, t0: performance.now(), deaths: 0, week: K.weekId(Date.now()), day: K.dayId(Date.now()) };
   if (mode === 'rush') { enterArea('mountain', 20, 14); startBoss(false); }
@@ -652,7 +699,7 @@ function networkMenu() {
       { label: K.getWallet().address ? (K.DEMO ? 'Wallet: connected (DEMO)' : 'Wallet: signed in') : (K.DEMO ? 'Connect DEMO wallet' : 'Sign in with Phantom'), act: async () => { try { await K.getWallet().connect(); await refreshWallet(); toast(K.DEMO ? 'DEMO wallet connected' : 'Signed in. Runs now post to the prize board.'); } catch (e) { toast(e.message); } } },
       { label: 'Weekly Pond Lily Hunt', sub: 'Free. Same 5 lilies for everyone this week. Fastest wins.', act: () => startRun('hunt') },
       { label: 'Cate Boss Rush', sub: 'Free. Fixed build. Fastest clear wins.', act: () => startRun('rush') },
-      { label: 'Leaderboards & prize pools', act: leaderboardsMenu }, { label: 'Pond Shop (cosmetic)', act: wishShop }, { label: 'Cosmetics & holder tier', act: cosmeticsMenu },
+      { label: 'Leaderboards & prize pools', act: leaderboardsMenu }, { label: 'Cosmetic Shop', act: cosmeticShop }, { label: 'Cosmetics & holder tier', act: cosmeticsMenu },
       { label: 'Tournament of Paws (weekly, free)', act: tourneyMenu }, { label: 'Cate Bounty Board', act: bountyMenu }, { label: 'Seasons', act: seasonMenu }, { label: 'Burn for Legends', act: burnMenu }, { label: 'Fighter Launches (stub)', act: launchMenu },
       { label: 'Pack & Kibble Cup', act: packMenu }, { label: 'Co-op Cate Raid (event stub)', act: raidMenu }, { label: 'Export cosmetics to Inu Verse (stub)', act: exportMenu }, { label: 'Back', act: closeMenu } ] });
 }
@@ -670,10 +717,11 @@ function leaderboardsMenu() {
 }
 // President's Vault (treasury) on Solscan: a real DOM <a> (#vaultLink) is shown over the canvas while these menus are open;
 // the menu item also opens it (keyboard/gamepad users) and falls back to a toast with the URL if a popup is blocked.
-const VAULT_MENUS = ['Pond Shop', 'Fighter Launches (stub)'];
+const VAULT_MENUS = ['Cosmetic Shop', 'Fighter Launches (stub)'];
 const vaultItem = () => ({ label: `${K.VAULT_NAME} on Solscan  ${K.VAULT_SHORT}`, sub: 'Opens solscan.io in a new tab (or tap the gold link at the top).', act: () => { const w = window.open(K.VAULT_URL, '_blank', 'noopener'); if (!w) toast(K.VAULT_URL, 4); } });
-function wishShop() {
-  openMenu({ title: 'Pond Shop', info: () => [SIM(), 'Cosmetic only. Never changes stats. Price includes the 2%:', `1% to ${K.VAULT_NAME}, 0.25% daily / 0.5% weekly / 0.25% monthly pools.`, `${K.VAULT_NAME} ${K.VAULT_SHORT}  Balance ${K.fmtK(G.walletBal || 0)}`],
+// Player-facing name is "Cosmetic Shop" (never "Wish"). Internal ids (buyWish, WISH_SHOP, save keys) are unchanged so saves still load.
+function cosmeticShop() {
+  openMenu({ title: 'Cosmetic Shop', info: () => [SIM(), 'Cosmetic only. Never changes stats. Price includes the 2%:', `1% to ${K.VAULT_NAME}, 0.25% daily / 0.5% weekly / 0.25% monthly pools.`, `${K.VAULT_NAME} ${K.VAULT_SHORT}  Balance ${K.fmtK(G.walletBal || 0)}`],
     items: () => [...K.WISH_SHOP.map((c) => { const q = K.quote(c.id), own = G.net.owned.includes(c.id); return { label: `${c.name}  ${own ? 'OWNED' : K.fmtK(q.total) + ' K'}`, sub: own ? 'Equip it in Cosmetics' : `incl. 2% (President's Vault ${K.fmtK(q.owner)}, pools ${K.fmtK(q.daily)}/${K.fmtK(q.weekly)}/${K.fmtK(q.monthly)})`, disabled: own,
       act: async () => { if (!K.getWallet().address && !(await ensureWallet())) return; const r = await K.buyWish(G.root, c.id); if (r.ok) { Audio8.sfx('orb'); toast(`Unlocked: ${c.name}${K.DEMO ? ' (demo)' : ''}`); saveNet(); await refreshWallet(); } else toast(r.reason); } }; }), vaultItem(), { label: 'Back', act: closeMenu }] });
 }
@@ -751,10 +799,10 @@ function launchMenu() { const q = K.listingQuote();
     items: [{ label: 'List $PAWS sponsoring "Violet Fireflies"', act: async () => { if (!K.getWallet().address && !(await ensureWallet())) return; const r = await K.listFighter(G.root, { token: '$PAWS', skin: 'Violet Fireflies' }); toast(r.ok ? 'Listing submitted (stub)' : r.reason); saveNet(); await refreshWallet(); } }, vaultItem(), { label: 'Back', act: closeMenu }] }); }
 
 // ---------------- title ----------------
-function toTitle() { G.state = 'title'; G.mode = 'story'; G.menu = null; G.dialog = null; G.pu = {}; Audio8.music('title'); Audio8.ambient('title', true); titleMenu(); syncPowerBtn(); if (G.t - _feedT > 60) refreshFeed(); }
+function toTitle() { resetTouch(); G.tut = null; hideCoach(); G.state = 'title'; G.mode = 'story'; G.menu = null; G.dialog = null; G.pu = {}; Audio8.music('title'); Audio8.ambient('title', true); titleMenu(); syncPowerBtn(); if (G.t - _feedT > 60) refreshFeed(); }
 function titleMenu() {
   G.menu = null; const has = !!C.load(STORE);
-  openMenu({ title: '', titleScreen: true, noBack: true, items: () => [...(has ? [{ label: 'Continue', act: () => { G.menu = null; continueGame(); } }] : []), { label: 'New Game', act: () => { G.menu = null; newGame(); } }, { label: 'Pond Network', act: () => { G.p = G.p || C.init(C.newPlayer()); networkMenu(); } }] });
+  openMenu({ title: '', titleScreen: true, noBack: true, items: () => [...(has ? [{ label: 'Continue', act: () => { G.menu = null; continueGame(); } }] : []), { label: 'New Game', act: () => { G.menu = null; newGame(); startTutorial(); } }, { label: 'Pond Network', act: () => { G.p = G.p || C.init(C.newPlayer()); networkMenu(); } }] });
 }
 
 // ---------------- main update ----------------
@@ -777,7 +825,7 @@ function update(dt) {
     if (pressed.blast || pressed.back) { dismissGuide(false); return; }
     return;
   }
-  flushGuideQueue();
+  flushGuideQueue(); updateTutorial(dt);
   if (G.menu) return updateMenu(dt);
   if (G.dialog) return updateDialog(dt);
   if (G.state === 'wish') return updateWish(dt);
@@ -1059,7 +1107,7 @@ function render() {
   if (G.dialog) drawDialog();
   if (G.menu) drawMenu(); else G._dom = null;
   syncMenuDom();
-  { const tip = guideEls().tip; if (tip) { const on = !!G.guide; tip.classList.toggle('on', on); tip.hidden = !on; } syncGuideBadge(); }
+  { const tip = guideEls().tip; if (tip) { const on = !!G.guide; tip.classList.toggle('on', on); tip.hidden = !on; } syncGuideBadge(); syncCoach(); }
   if (G.toast) { const ls = wrap(G.toast.msg, VW - 40).slice(0, 4), w = Math.min(VW - 20, Math.max(...ls.map((l) => richW(l))) + 20), h = 8 + ls.length * 10, y = VH - h - 10; // long wallet errors wrap instead of running off-screen
     panel((VW - w) / 2, y, w, h); ls.forEach((l, i) => richText(l, VW / 2, y + 4 + i * 10, '#fff8e8', 'center')); }
   else if (padOn() && G.state === 'play' && !G.menu && !G.dialog) richText(powersOn() && G.p && PW.ensure(G.p).eq ? '{a} attack {b} dodge {y} howl {x} power {rb} swap {st} menu' : '{a} attack {b} dodge {y} howl {lb} rest {st} menu', 4, VH - 20, '#e8e0ff');
@@ -1085,7 +1133,7 @@ cv.addEventListener('pointerdown', (e) => { Audio8.unlock(); if (G.state === 'ti
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 const powBtn = document.getElementById('powBtn');
 setInterval(() => { if (powBtn) { const eq = G.mode === 'story' && G.p ? G.p.powers?.eq : ''; powBtn.style.setProperty('--cd', eq && G.cds[eq] ? Math.min(1, G.cds[eq] / PW.abilityStats(G.p, eq).cd).toFixed(3) : '0'); } document.body.classList.toggle('title', G.state === 'title'); document.body.classList.toggle('vault', !!G.menu && VAULT_MENUS.includes(G.menu.title)); }, 150);
-G.GD = GD; G.showGuideTip = showGuideTip; G.dismissGuide = dismissGuide; G.queueGuide = queueGuide; G.syncGuideBadge = syncGuideBadge; G.maybeGuideUpgrades = maybeGuideUpgrades; G.onUpgradeAvailable = onUpgradeAvailable;
+G.inputState = () => ({ sx: stick.x, sy: stick.y, held: { ...held }, kbHeld: { ...kbHeld } }); G.TU = TU; G.TC = TC; G.startTutorial = startTutorial; G.endTutorial = endTutorial; G.resetTouch = () => resetTouch(); G.GD = GD; G.showGuideTip = showGuideTip; G.dismissGuide = dismissGuide; G.queueGuide = queueGuide; G.syncGuideBadge = syncGuideBadge; G.maybeGuideUpgrades = maybeGuideUpgrades; G.onUpgradeAvailable = onUpgradeAvailable;
 G.PAD = PAD; G.GP = GP; G.die = die; G.spawnEnemyAt = spawnEnemy; G.newGame = newGame; G.toTitle = toTitle; G.pauseMenu = pauseMenu; G.dailyMenu = dailyMenu; G.powersMenu = powersMenu; G.movesMenu = movesMenu; G.puUpMenu = puUpMenu; G.lookImg = lookImg; G.D = D;
 G.enterArea = enterArea; G.stepCut = updateCut; G.startTourney = startTourney; G.tourneyResult = tourneyResult; G.startTransform = startTransform; G.STAGES = STAGES; G.heroFrame = heroFrame; G.startBoss = startBoss; G.saveGame = saveGame; G.giveOrb = giveOrb; G.LILY_COUNT = C.LILY_COUNT; G.GAME_TITLE = GAME_TITLE;
 // 🏠 Back to Inu Verse hooks (kibble-pay mountHome): confirm mid-match, save first.

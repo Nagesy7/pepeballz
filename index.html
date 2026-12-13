@@ -64,6 +64,16 @@
     <button type="button" id="guideSkip"></button>
   </div>
 </div>
+<!-- First-3-minutes tutorial coach card (localStorage-flagged, skippable; text from src/tutorial.js) -->
+<div id="coach" class="coach" role="status" aria-live="polite" hidden>
+  <div class="coachHead"><span id="coachStep"></span><b id="coachTitle"></b>
+    <div class="coachActs">
+      <button type="button" id="coachNext"></button>
+      <button type="button" id="coachSkip"></button>
+    </div>
+  </div>
+  <p id="coachBody"></p>
+</div>
 <script src="https://kibble-pay.vercel.app/inu-profile.js" data-game="pepeballz" data-position="bottom-right" defer></script>
 <script type="module" src="src/game.js"></script>
 </body>

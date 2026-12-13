@@ -40,7 +40,7 @@ for (const dev of [
   const tap = async (k) => { await p.keyboard.down(k); await p.waitForTimeout(50); await p.keyboard.up(k); await p.waitForTimeout(80); };
 
   await p.goto(BASE);
-  await G(() => { localStorage.clear(); sessionStorage.clear(); });
+  await G(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('inu.tutorial.done', '1'); });
   await p.reload();
   await p.waitForFunction(() => window.__pb && window.__pb.state === 'title', null, { timeout: 20000 });
   await p.waitForTimeout(500);
