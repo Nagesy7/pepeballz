@@ -47,6 +47,7 @@ for (const [t, vp, opt] of [['desktop', { width: 1280, height: 800 }, {}], ['pho
   await E(() => { const g = window.__pb, it = (g.menu._items || g.menu.items()).find((x) => /Assist/.test(x.label)); it.act(); }); await p.waitForTimeout(250);
   s = await E(() => ({ set: window.__pb.settings.assist, on: window.__pb.assistOn(), ls: JSON.parse(localStorage.getItem('pepeballz.settings.v1')).assist }));
   check(t + ': Assist toggles on + persists', s.set && s.on && s.ls);
+  check(t + ': Assist row drawn in the menu (not a hidden DOM row)', await E(() => (window.__pb.menu._items || window.__pb.menu.items()).some((x) => x.label === 'Assist mode: on' && !x.dom)));
   await shot('05-assist-toggle.png'); await E(() => { window.__pb.menu = null; });
   const hit = () => E(() => { const g = window.__pb; g.pl.inv = 0; g.pl.dash = 0; g.pl.pounce = null; g.p.hp = 300; g.hurtPlayer(40, g.pl.x + 10, g.pl.y); return 300 - g.p.hp; });
   const dOn = await hit(); await E(() => { window.__pb.settings.assist = false; }); const dOff = await hit(); await E(() => { window.__pb.settings.assist = true; });
@@ -67,7 +68,7 @@ for (const [t, vp, opt] of [['desktop', { width: 1280, height: 800 }, {}], ['pho
   let got = false; for (let i = 0; i < 120 && !got; i++) { await p.waitForTimeout(100); got = await E(() => { const b = window.__pb.boss, w = { pounce: 0.7, spit: 0.5, summon: 0.6 }[b?.st]; window.__pb.p.hp = 9999; return !!w && b.t < w - 0.15 && (window.__pb.teleLog || []).some((x) => x.boss === 'cate' && x.move === b.st); }); }
   const tl = await E(() => ({ log: (window.__pb.teleLog || []).filter((x) => x.boss === 'cate').map((x) => x.move), drawn: window.__pb.cateTeleDrawn || 0, st: window.__pb.boss.st }));
   check(t + ': Cate wind-up telegraphed ("!" + ring drawn, move logged)', got && tl.log.length > 0 && tl.drawn > 0, tl.st + ' ' + tl.log.join(',') + ' drawn ' + tl.drawn + ' got ' + got);
-  await shot('06-cate-telegraph.png');
+  await E(() => { const g = window.__pb; g.pl.x = g.boss.x + 70; g.pl.y = g.boss.y + 50; }); await shot('06-cate-telegraph.png');
   s = await E(() => { const g = window.__pb, b = g.boss, n0 = g.floats.length, sc = g.sparkCount || 0, hp = b.hp; g.hitEnemy(b, 17, 0, 200, true); return { num: g.floats.slice(n0).some((f) => f.text === '17'), sp: (g.sparkCount || 0) > sc, dmg: hp - b.hp }; });
   check(t + ': hits make sparks + damage numbers', s.num && s.sp && s.dmg === 17, JSON.stringify(s));
   await p.waitForTimeout(90); await shot('07-sparks-damage-numbers.png');

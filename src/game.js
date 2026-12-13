@@ -353,7 +353,7 @@ function settingsMenu() {
       { label: `Effects: ${SET.fx}  <>`, sub: 'auto lowers critters / particles when FPS drops', lr: (d) => { SET.fx = FX[(FX.indexOf(SET.fx) + d + 3) % 3]; applyFx(); saveSettings(); }, act: () => { SET.fx = FX[(FX.indexOf(SET.fx) + 1) % 3]; applyFx(); saveSettings(); } },
       { label: `Stick deadzone: ${Math.round((SET.padDeadzone ?? 0.2) * 100)}%  <>`, sub: 'Controller left stick dead zone', lr: (d) => { SET.padDeadzone = Math.max(0.05, Math.min(0.5, Math.round(((SET.padDeadzone ?? 0.2) + d * 0.05) * 100) / 100)); saveSettings(); }, act: () => { SET.padDeadzone = (SET.padDeadzone ?? 0.2) >= 0.5 ? 0.05 : Math.round(((SET.padDeadzone ?? 0.2) + 0.05) * 100) / 100; saveSettings(); } },
       { label: `Damage numbers: ${on(SET.dmgNums !== false)}`, sub: 'Numbers that pop off hits', act: () => { SET.dmgNums = SET.dmgNums === false; saveSettings(); } },
-      ...(G.mode === 'story' && G.state !== 'title' ? [{ label: `Assist mode: ${on(SET.assist)}`, dom: 'assistToggle', sub: 'Story only: slower foes, softer hits. Daily progress pauses while on. Always off in Hunt, Rush, Tourney.', act: () => { SET.assist = !SET.assist; saveSettings(); toast(SET.assist ? 'Assist on (story only)' : 'Assist off'); } }] : []),
+      ...(G.mode === 'story' && G.state !== 'title' ? [{ label: `Assist mode: ${on(SET.assist)}`, sub: 'Story only: slower foes, softer hits. Daily progress pauses while on. Always off in Hunt, Rush, Tourney.', act: () => { SET.assist = !SET.assist; saveSettings(); toast(SET.assist ? 'Assist on (story only)' : 'Assist off'); } }] : []),
       { label: 'Back', act: closeMenu }] });
 }
 function applyFx() { const q = SET.fx === 'low' ? 0 : SET.fx === 'high' ? 2 : smallScreen() ? 1 : 2; G.perf.q = G.perf.maxQ = q; }
